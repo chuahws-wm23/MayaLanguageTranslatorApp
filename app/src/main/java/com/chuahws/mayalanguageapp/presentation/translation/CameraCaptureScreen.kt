@@ -9,6 +9,9 @@ import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
@@ -107,6 +110,12 @@ fun CameraCaptureScreen(onCancel: () -> Unit, onImageCaptured: (Uri) -> Unit, on
 
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
+        if (imageCapture != null) {
+            Box(
+                Modifier.align(Alignment.Center).fillMaxWidth(.70f).widthIn(max = 350.dp)
+                    .aspectRatio(1f).border(BorderStroke(2.dp, Color.White.copy(alpha = .80f)), RoundedCornerShape(16.dp)),
+            )
+        }
         Surface(Modifier.align(Alignment.TopCenter).fillMaxWidth(), color = Color.Black.copy(alpha = .65f)) {
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -119,7 +128,8 @@ fun CameraCaptureScreen(onCancel: () -> Unit, onImageCaptured: (Uri) -> Unit, on
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = .65f)).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Keep the full glyph visible and hold the camera steady.", color = Color.White)
+            Text("Fit the full glyph inside the frame.", color = Color.White,
+                style = MaterialTheme.typography.bodyMedium)
             message?.let { Text(it, color = Color.White) }
             if (imageCapture == null && message == null) {
                 CircularProgressIndicator(); Text("Starting camera…", color = Color.White)

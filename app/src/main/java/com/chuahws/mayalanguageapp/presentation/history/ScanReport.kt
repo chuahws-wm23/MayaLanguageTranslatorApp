@@ -14,6 +14,8 @@ import android.text.TextPaint
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.*
@@ -28,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.chuahws.mayalanguageapp.domain.model.GlyphScanCandidate
 import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
+import com.chuahws.mayalanguageapp.presentation.dictionary.DictionaryNotebookStore
+import com.chuahws.mayalanguageapp.presentation.dictionary.ResearchNote
 import com.chuahws.mayalanguageapp.domain.service.GlyphDisplayPolicy
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphEnglishMeaningCatalogue
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphScanPreviewCodec
@@ -69,7 +73,12 @@ internal fun writeScanReport(context: Context, scan: TranslationRecord, note: St
     writeReport(context, listOf(scan), null, emptyList(), note, output)
 }
 
-private fun writeReport(context: Context, scans: List<TranslationRecord>, activity: List<String>?, activityDays: List<ScanDay>, note: String, output: OutputStream) {
+private data class ReportResearchNote(val sign: Int, val reading: String, val note: ResearchNote)
+
+private fun writeReport(
+    context: Context, scans: List<TranslationRecord>, activity: List<String>?, activityDays: List<ScanDay>,
+    note: String, output: OutputStream, researchNotes: List<ReportResearchNote> = emptyList(),
+) {
     val document = PdfDocument()
     val catalogue = runCatching { GlyphEnglishMeaningCatalogue.fromAssetsOrNull(context) }.getOrNull()
     var pageNumber = 0
@@ -195,6 +204,16 @@ private fun writeReport(context: Context, scans: List<TranslationRecord>, activi
                 }
             }
         }
+        if (researchNotes.isNotEmpty()) {
+            reserve(70f)
+            section("Saved research notes")
+            researchNotes.forEach { entry ->
+                reserve(48f)
+                paragraph("${entry.reading} · TWKM #${entry.sign}", 14f, true)
+                if (entry.note.text.isNotBlank()) paragraph(entry.note.text)
+                if (entry.note.source.isNotBlank()) paragraph("Source recorded by the user: ${entry.note.source}", 10f)
+            }
+        }
         if (note.isNotBlank()) {
             reserve(64f)
             section("Research note")
@@ -228,11 +247,25 @@ internal fun ReportPreview(
     val scope = rememberCoroutineScope()
     val scan = scans.singleOrNull()
     var note by rememberSaveable(scan?.translationId, activity != null) { mutableStateOf("") }
+    val savedNotes = remember(context, scans, activity) {
+        if (activity != null) emptyList() else scans.groupBy { it.userId.ifBlank { "local" } }.flatMap { (account, records) ->
+            val notebook = DictionaryNotebookStore(context, account).load()
+            records.flatMap { GlyphDisplayPolicy.visible(it.glyphCandidates) }.distinctBy { it.twkmSign }
+                .mapNotNull { candidate ->
+                    notebook.notes["word-${candidate.twkmSign}"]?.let {
+                        ReportResearchNote(candidate.twkmSign, candidate.reading, it)
+                    }
+                }
+        }
+    }
+    var includeNotes by rememberSaveable { mutableStateOf(false) }
+    val notesForExport = if (includeNotes) savedNotes else emptyList()
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     val fileName = if (activity != null) "Maya-glyph-activity.pdf" else "Maya-glyph-scans.pdf"
     fun export(uri: Uri?) {
         val reportNote = note
+        val researchNotes = notesForExport
         busy = true
         status = null
         scope.launch {
@@ -240,13 +273,13 @@ internal fun ReportPreview(
                 val sharedUri = withContext(Dispatchers.IO) {
                     if (uri != null) {
                         requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use {
-                            writeReport(context, scans, activity, activityDays, reportNote, it)
+                            writeReport(context, scans, activity, activityDays, reportNote, it, researchNotes)
                         }
                         null
                     } else {
                         val directory = File(context.cacheDir, "reports").apply { mkdirs() }
                         val file = File(directory, "glyph-${java.util.UUID.randomUUID()}.pdf")
-                        file.outputStream().use { writeReport(context, scans, activity, activityDays, reportNote, it) }
+                        file.outputStream().use { writeReport(context, scans, activity, activityDays, reportNote, it, researchNotes) }
                         FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file, fileName)
                     }
                 }
@@ -324,6 +357,26 @@ internal fun ReportPreview(
                                 ReportMetric(scans.size, "Scans", Modifier.weight(1f))
                                 ReportMetric(matched, "Suggested matches", Modifier.weight(1f))
                                 ReportMetric(unmatched, "Without match", Modifier.weight(1f))
+                            }
+                        }
+                        if (savedNotes.isNotEmpty()) item {
+                            OutlinedCard(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        Modifier.fillMaxWidth().toggleable(includeNotes, enabled = !busy,
+                                            role = Role.Checkbox, onValueChange = { includeNotes = it }).heightIn(min = 48.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Checkbox(includeNotes, onCheckedChange = null)
+                                        Text("Include saved research notes", style = MaterialTheme.typography.titleSmall)
+                                    }
+                                    if (includeNotes) savedNotes.forEach { entry ->
+                                        Text("${entry.reading} · TWKM #${entry.sign}", style = MaterialTheme.typography.titleSmall)
+                                        if (entry.note.text.isNotBlank()) Text(entry.note.text)
+                                        if (entry.note.source.isNotBlank()) Text(entry.note.source, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                }
                             }
                         }
                         itemsIndexed(scans, key = { _, record -> record.translationId }) { index, record ->

@@ -1,60 +1,40 @@
 package com.chuahws.mayalanguageapp.presentation.home
 
-import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
-import com.chuahws.mayalanguageapp.presentation.components.GlyphScanThumbnail
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Analytics
-import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.chuahws.mayalanguageapp.R
+import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
+import com.chuahws.mayalanguageapp.domain.service.GlyphDisplayPolicy
 import com.chuahws.mayalanguageapp.presentation.components.AccentIcon
 import com.chuahws.mayalanguageapp.presentation.components.AppGradientBackground
+import com.chuahws.mayalanguageapp.presentation.components.GlyphScanThumbnail
 import com.chuahws.mayalanguageapp.presentation.components.SectionLabel
-import com.chuahws.mayalanguageapp.presentation.theme.MayaBlue
-import com.chuahws.mayalanguageapp.presentation.theme.MayaCyan
-import com.chuahws.mayalanguageapp.presentation.theme.MayaGreen
-import com.chuahws.mayalanguageapp.presentation.theme.MayaOrange
-import com.chuahws.mayalanguageapp.presentation.theme.MayaPink
-import com.chuahws.mayalanguageapp.presentation.theme.MayaPurple
 
 @Composable
 fun HomeScreen(
@@ -67,382 +47,124 @@ fun HomeScreen(
     onDictionary: () -> Unit,
     onProfile: () -> Unit,
     recentScans: List<TranslationRecord> = emptyList(),
+    onNotes: (() -> Unit)? = null,
+    onReports: (() -> Unit)? = null,
+    onOpenRecentScan: (TranslationRecord) -> Unit = { onHistory() },
 ) {
+    val colors = MaterialTheme.colorScheme
     AppGradientBackground {
         LazyColumn(
-            contentPadding = PaddingValues(
-                start = 20.dp,
-                top = 22.dp,
-                end = 20.dp,
-                bottom = 116.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 30.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item {
-                GreetingHeader(
-                    displayName = displayName,
-                    onProfile = onProfile,
-                )
+            if (displayName.isNotBlank()) item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Welcome, $displayName", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    IconButton(onClick = onProfile) { Icon(Icons.Rounded.Person, "Open profile", tint = colors.primary) }
+                }
             }
-
+            item { ScanHero(onImageTranslation) }
             item {
-                HeroCard(
-                    onClick = onImageTranslation,
-                )
+                WorkspaceLink("Glyph dictionary", "Look up signs by meaning, reading or shape",
+                    Icons.AutoMirrored.Rounded.MenuBook, onDictionary)
             }
-
+            item { SectionLabel("Research") }
+            if (onNotes != null) item {
+                WorkspaceLink("Research notes", "Record observations and sources", Icons.Rounded.EditNote, onNotes)
+            }
+            if (onReports != null) item {
+                WorkspaceLink("Reports", "Select scans or export your activity as a PDF", Icons.Rounded.Description, onReports)
+            }
+            item {
+                WorkspaceLink("Favourites", "Revisit saved glyphs and words", Icons.Rounded.Bookmark, onSaved)
+            }
             if (recentScans.isNotEmpty()) {
-                item { SectionLabel(title = "Recently explored") }
-                items(recentScans.size) { index ->
-                    val scan = recentScans[index]
-                    Card(
-                        modifier = Modifier.fillMaxWidth().clickable(onClick = onHistory),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SectionLabel("Recent scans", modifier = Modifier.weight(1f))
+                        TextButton(onClick = onHistory) { Text("View history") }
+                    }
+                }
+                items(recentScans, key = { it.translationId }) { scan ->
+                    val best = GlyphDisplayPolicy.visible(scan.glyphCandidates).firstOrNull()
+                    OutlinedCard(onClick = { onOpenRecentScan(scan) },
+                        border = BorderStroke(1.dp, colors.outlineVariant),
+                        colors = CardDefaults.outlinedCardColors(containerColor = colors.surface),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            GlyphScanThumbnail(scan.glyphImageBase64, side = 60.dp)
+                        Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            GlyphScanThumbnail(scan.glyphImageBase64, side = 52.dp)
                             Column(Modifier.weight(1f)) {
-                                Text(com.chuahws.mayalanguageapp.domain.service.GlyphDisplayPolicy.visible(scan.glyphCandidates).firstOrNull()?.reading ?: "No match found",
-                                    style = MaterialTheme.typography.titleMedium)
-                                Text("Visual reference search · unverified",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(best?.reading ?: "No match found", style = MaterialTheme.typography.titleMedium)
+                                if (best != null) Text("TWKM #${best.twkmSign} · Visual suggestion",
+                                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                             }
-                            Icon(Icons.Rounded.ArrowForward, contentDescription = "Open scan history")
+                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = colors.primary)
                         }
                     }
                 }
+            } else item {
+                WorkspaceLink("History", "Find your scans and their results", Icons.Rounded.History, onHistory)
             }
-
             item {
-                SectionLabel(
-                    title = "Your collection",
-                    subtitle = "Your words and activity",
-                )
+                WorkspaceLink("My activity", "See a summary of your lookups", Icons.Rounded.Analytics, onAnalytics)
             }
-
             item {
-                FeatureRow(
-                    left = Feature(
-                        title = "Glyph dictionary",
-                        subtitle = "Meanings and syllables",
-                        icon = Icons.Rounded.MenuBook,
-                        color = MayaPurple,
-                        onClick = onDictionary,
-                    ),
-                    right = Feature(
-                        title = "Favourites",
-                        subtitle = "Glyphs and saved words",
-                        icon = Icons.Rounded.Bookmark,
-                        color = MayaOrange,
-                        onClick = onSaved,
-                    ),
-                )
-            }
-
-            item {
-                FeatureRow(
-                    left = Feature(
-                        title = "History",
-                        subtitle = "Your recent activity",
-                        icon = Icons.Rounded.History,
-                        color = MayaCyan,
-                        onClick = onHistory,
-                    ),
-                    right = Feature(
-                        title = "My activity",
-                        subtitle = "See your progress",
-                        icon = Icons.Rounded.Analytics,
-                        color = MayaGreen,
-                        onClick = onAnalytics,
-                    ),
-                )
-            }
-
-            item {
-                FeedbackCard(
-                    onClick = onFeedback,
-                )
+                WorkspaceLink("Feedback", "Tell us what would make the app easier to use", Icons.Rounded.Feedback, onFeedback)
             }
         }
     }
 }
 
 @Composable
-private fun GreetingHeader(
-    displayName: String,
-    onProfile: () -> Unit,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement =
-            Arrangement.spacedBy(12.dp),
-    ) {
-        Image(
-            painter = painterResource(
-                R.drawable.maya_translate_logo
-            ),
-            contentDescription =
-                "Maya Translate logo",
-            modifier = Modifier.size(44.dp),
-        )
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = "Welcome back",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+private fun ScanHero(onClick: () -> Unit) {
+    val field = Color(0xFF184337)
+    val paper = Color(0xFFF6F1DF)
+    val jade = Color(0xFFB7D8C4)
+    Surface(Modifier.fillMaxWidth(), color = field, shape = MaterialTheme.shapes.extraLarge) {
+        Box {
+            Image(
+                painterResource(R.drawable.obsidian_ajaw_art), contentDescription = null,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 12.dp).size(152.dp),
+                alpha = .23f, colorFilter = ColorFilter.tint(jade),
             )
-            Text(
-                text = displayName.ifBlank { "Maya learner" },
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-            )
-        }
-
-        Surface(
-            modifier = Modifier
-                .size(50.dp)
-                .clickable(onClick = onProfile),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 2.dp,
-            shadowElevation = 2.dp,
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Person,
-                    contentDescription = "Open profile",
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun HeroCard(
-    onClick: () -> Unit,
-) {
-    val gradient = Brush.linearGradient(
-        listOf(
-            Color(0xFF0D191C),
-            Color(0xFF112B26),
-            Color(0xFF21594A),
-        )
-    )
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 184.dp)
-            .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(
-            containerColor = Color.Transparent,
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 0.dp,
-        ),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(gradient)
-                .padding(22.dp),
-        ) {
-            // AJAW drawing from TWKM / University of Bonn, Christian Prager (CC BY 4.0).
-            androidx.compose.foundation.Image(
-                painter = androidx.compose.ui.res.painterResource(com.chuahws.mayalanguageapp.R.drawable.obsidian_ajaw_art),
-                contentDescription = null,
-                modifier = Modifier.align(Alignment.CenterEnd).size(150.dp),
-                alpha = .23f,
-                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFF91F1BB)),
-            )
-
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Surface(
-                    color = Color.White.copy(alpha = 0.15f),
-                    shape = CircleShape,
+            Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Box(Modifier.width(35.dp).height(3.dp).background(Color(0xFFDBB17C)))
+                Text("Explore\nMaya glyphs", Modifier.semantics { heading() }, color = paper,
+                    style = MaterialTheme.typography.displaySmall)
+                Text("Compare a photo with a catalogue of Classic Maya signs.", color = paper,
+                    modifier = Modifier.widthIn(max = 230.dp), style = MaterialTheme.typography.bodyMedium)
+                Button(
+                    onClick = onClick, colors = ButtonDefaults.buttonColors(containerColor = paper, contentColor = field),
+                    shape = MaterialTheme.shapes.small, modifier = Modifier.heightIn(min = 48.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(
-                            horizontal = 11.dp,
-                            vertical = 7.dp,
-                        ),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Translate,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = "THE MAYA ARCHIVE",
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-                }
-
-                Text(
-                    text = "Explore\nMaya glyphs",
-                    color = Color.White,
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-
-                Text(
-                    text = "Compare a glyph with the reference archive. Explore its form, possible reading and history.",
-                    color = Color.White.copy(alpha = 0.82f),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    Text(
-                        text = "Scan a glyph",
-                        color = Color.White,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.ArrowForward,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    Icon(Icons.Rounded.CameraAlt, null, Modifier.size(19.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Scan a glyph")
                 }
             }
         }
     }
 }
 
-private data class Feature(
-    val title: String,
-    val subtitle: String,
-    val icon: ImageVector,
-    val color: Color,
-    val onClick: () -> Unit,
-)
-
 @Composable
-private fun FeatureRow(
-    left: Feature,
-    right: Feature,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+private fun WorkspaceLink(title: String, description: String, icon: ImageVector, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth(), onClick = onClick,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+        colors = CardDefaults.outlinedCardColors(containerColor = colors.surface),
     ) {
-        FeatureCard(
-            feature = left,
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-        )
-        FeatureCard(
-            feature = right,
-            modifier = Modifier.weight(1f).fillMaxHeight(),
-        )
-    }
-}
-
-@Composable
-private fun FeatureCard(
-    feature: Feature,
-    modifier: Modifier = Modifier,
-) {
-    Card(
-        modifier = modifier
-            .heightIn(min = 128.dp)
-            .clickable(onClick = feature.onClick),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-        ),
-        shape = MaterialTheme.shapes.large,
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 0.dp,
-        ),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            AccentIcon(
-                icon = feature.icon,
-                color = feature.color,
-            )
-
-            Text(
-                text = feature.title,
-                fontWeight = FontWeight.Bold,
-                style = MaterialTheme.typography.titleMedium,
-            )
-
-            Text(
-                text = feature.subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun FeedbackCard(
-    onClick: () -> Unit,
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(
-            containerColor =
-                MaterialTheme.colorScheme.secondaryContainer
-                    .copy(alpha = 0.72f),
-        ),
-    ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            AccentIcon(
-                icon = Icons.Rounded.ChatBubble,
-                color = MayaGreen,
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(
-                    text = "Send feedback",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                )
-                Text(
-                    text = "Tell us what you think about the app.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        Row(Modifier.fillMaxWidth().padding(13.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            AccentIcon(icon, colors.primary)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
-            Icon(
-                imageVector = Icons.Rounded.ArrowForward,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.secondary,
-            )
+            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(20.dp), tint = colors.primary)
         }
     }
 }

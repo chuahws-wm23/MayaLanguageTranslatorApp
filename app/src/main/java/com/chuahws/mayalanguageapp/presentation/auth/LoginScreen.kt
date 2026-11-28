@@ -3,7 +3,8 @@ package com.chuahws.mayalanguageapp.presentation.auth
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -52,7 +53,7 @@ fun LoginScreen(
     AppGradientBackground {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .widthIn(max = 460.dp).fillMaxWidth().fillMaxHeight()
                 .safeDrawingPadding()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
@@ -61,181 +62,155 @@ fun LoginScreen(
             verticalArrangement = Arrangement.Center,
         ) {
             AuthHeader(
-                title = "Welcome back",
-                subtitle = "Compare Maya glyphs with reference drawings and revisit your saved scans.",
+                title = "Sign in",
+                subtitle = "Access your saved scans, favourites and activity.",
             )
 
             Spacer(Modifier.height(24.dp))
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.extraLarge,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
-                elevation = CardDefaults.cardElevation(
-                    defaultElevation = 4.dp,
-                ),
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = "Sign in",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-
-                    Text(
-                        text = "Use your account to continue.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-
-                    if (!firebaseConfigured) {
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor =
-                                    MaterialTheme.colorScheme
-                                        .secondaryContainer,
-                            ),
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                            ) {
-                                Text(
-                                    text = "Development mode",
-                                    color =
-                                        MaterialTheme.colorScheme.secondary,
-                                    style =
-                                        MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    text =
-                                        "Firebase is not connected. Test accounts are session-only.",
-                                    color =
-                                        MaterialTheme.colorScheme
-                                            .onSurfaceVariant,
-                                    style =
-                                        MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.padding(top = 3.dp),
-                                )
-                            }
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = state.email,
-                        onValueChange = onEmailChanged,
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !state.loading,
-                        label = {
-                            Text("Email address")
-                        },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Rounded.Email,
-                                contentDescription = null,
-                            )
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Email,
-                            imeAction = ImeAction.Next,
+            AuthForm {
+                if (!firebaseConfigured) {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor =
+                                MaterialTheme.colorScheme
+                                    .secondaryContainer,
                         ),
-                        keyboardActions = KeyboardActions(
-                            onNext = {
-                                focusManager.moveFocus(
-                                    FocusDirection.Down
-                                )
-                            },
-                        ),
-                    )
-
-                    PasswordField(
-                        value = state.password,
-                        onValueChange = onPasswordChanged,
-                        label = "Password",
-                        enabled = !state.loading,
-                        imeAction = ImeAction.Done,
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                focusManager.clearFocus()
-                                onLogin()
-                            },
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    state.message?.let {
-                        val success =
-                            state.registrationCompleted ||
-                                state.passwordResetSent
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor =
-                                    if (success) {
-                                        MaterialTheme.colorScheme
-                                            .secondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme
-                                            .errorContainer
-                                    },
-                            ),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
                         ) {
                             Text(
-                                text = it,
+                                text = "Development mode",
                                 color =
-                                    if (success) {
-                                        MaterialTheme.colorScheme
-                                            .onSecondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme
-                                            .onErrorContainer
-                                    },
+                                    MaterialTheme.colorScheme.secondary,
+                                style =
+                                    MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text =
+                                    "Firebase is not connected. Test accounts are session-only.",
+                                color =
+                                    MaterialTheme.colorScheme
+                                        .onSurfaceVariant,
                                 style =
                                     MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(12.dp),
+                                modifier = Modifier.padding(top = 3.dp),
                             )
                         }
                     }
+                }
 
-                    Button(
-                        onClick = {
+                OutlinedTextField(
+                    value = state.email,
+                    onValueChange = onEmailChanged,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !state.loading,
+                    label = {
+                        Text("Email address")
+                    },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Rounded.Email,
+                            contentDescription = null,
+                        )
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Next,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = {
+                            focusManager.moveFocus(
+                                FocusDirection.Down
+                            )
+                        },
+                    ),
+                )
+
+                PasswordField(
+                    value = state.password,
+                    onValueChange = onPasswordChanged,
+                    label = "Password",
+                    enabled = !state.loading,
+                    imeAction = ImeAction.Done,
+                    keyboardActions = KeyboardActions(
+                        onDone = {
                             focusManager.clearFocus()
                             onLogin()
                         },
-                        enabled = !state.loading,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = MayaSize.buttonHeight),
-                    ) {
-                        if (state.loading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.height(20.dp),
-                                strokeWidth = 2.dp,
-                                color =
-                                    MaterialTheme.colorScheme.onPrimary,
-                            )
-                        } else {
-                            Text(
-                                "Sign in",
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
 
-                    TextButton(
-                        onClick = onForgotPassword,
-                        enabled = !state.loading,
-                        modifier = Modifier.align(
-                            Alignment.CenterHorizontally
+                state.message?.let {
+                    val success =
+                        state.registrationCompleted ||
+                            state.passwordResetSent
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor =
+                                if (success) {
+                                    MaterialTheme.colorScheme
+                                        .secondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme
+                                        .errorContainer
+                                },
                         ),
                     ) {
-                        Text("Forgot password?")
+                        Text(
+                            text = it,
+                            color =
+                                if (success) {
+                                    MaterialTheme.colorScheme
+                                        .onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme
+                                        .onErrorContainer
+                                },
+                            style =
+                                MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(12.dp),
+                        )
                     }
+                }
+
+                Button(
+                    onClick = {
+                        focusManager.clearFocus()
+                        onLogin()
+                    },
+                    enabled = !state.loading,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = MayaSize.buttonHeight),
+                ) {
+                    if (state.loading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.height(20.dp),
+                            strokeWidth = 2.dp,
+                            color =
+                                MaterialTheme.colorScheme.onPrimary,
+                        )
+                    } else {
+                        Text(
+                            "Sign in",
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+
+                TextButton(
+                    onClick = onForgotPassword,
+                    enabled = !state.loading,
+                    modifier = Modifier.align(
+                        Alignment.CenterHorizontally
+                    ),
+                ) {
+                    Text("Forgot password?")
                 }
             }
 

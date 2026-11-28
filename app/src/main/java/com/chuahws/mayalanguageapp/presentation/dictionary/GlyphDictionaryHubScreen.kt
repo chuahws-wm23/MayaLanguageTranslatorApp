@@ -35,6 +35,7 @@ import com.chuahws.mayalanguageapp.integration.glyph.GlyphEnglishMeaningCatalogu
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphEnglishReference
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphVisualCatalogue
 import com.chuahws.mayalanguageapp.presentation.components.AppGradientBackground
+import com.chuahws.mayalanguageapp.presentation.components.ScreenIntro
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -98,8 +99,10 @@ fun GlyphDictionaryHubScreen(
     requestedDrawing: String? = null,
     onReferenceOpened: () -> Unit = {},
     onBackToScan: (() -> Unit)? = null,
+    referenceCloseLabel: String = "Back to scan",
     notesOnly: Boolean = false,
     onOpenDictionary: () -> Unit = {},
+    onOpenResearchNotes: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val store = remember(context, accountId) { DictionaryNotebookStore(context, accountId) }
@@ -204,8 +207,13 @@ fun GlyphDictionaryHubScreen(
                         TextButton(onClick = { reload++ }) { Text("Try again") }
                     }
                     else -> {
+                        ScreenIntro("Your research notebook", "Record what you see, where the glyph came from, and what to check next.")
+                        if (notebook.notes.isEmpty()) {
+                            Button(onClick = onOpenDictionary) { Text("Open glyph dictionary") }
+                        } else {
+                            OutlinedButton(onClick = onOpenDictionary) { Text("Open glyph dictionary") }
+                        }
                         ResearchNotesContent(byKey, notebook.notes) { activeEntry = it.key }
-                        TextButton(onClick = onOpenDictionary) { Text("Open glyph dictionary") }
                     }
                 }
             }
@@ -318,7 +326,7 @@ fun GlyphDictionaryHubScreen(
     }
     val currentPage=ListPaging.safePage(page,filtered.size)
     val visibleEntries=ListPaging.pageItems(filtered,currentPage)
-    byKey[opened]?.let { entry ->
+    if (tool == null) byKey[opened]?.let { entry ->
         val returnToScan = onBackToScan.takeIf { openedFromScan }
         fun closeEntry() {
             opened = null
@@ -334,8 +342,12 @@ fun GlyphDictionaryHubScreen(
                 else { activeEntry = entry.key; tool = "compare" }
             },
             onStudy = { closeEntry(); activeEntry = entry.key; setName = ""; tool = "add" },
-            onNote = { closeEntry(); activeEntry = entry.key; tool = "note" },
-            closeLabel = if (returnToScan != null) "Back to scan" else "Close",
+            onNote = { drawing ->
+                openedDrawing = entry.graph(drawing)
+                activeEntry = entry.key
+                tool = "note"
+            },
+            closeLabel = if (returnToScan != null) referenceCloseLabel else "Close",
             onDismiss = {
                 closeEntry()
                 returnToScan?.invoke()
@@ -347,6 +359,7 @@ fun GlyphDictionaryHubScreen(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                Text("Search the catalogue", style = MaterialTheme.typography.titleMedium)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = query,
@@ -379,7 +392,10 @@ fun GlyphDictionaryHubScreen(
                                     )
                                 }
                                 DropdownMenuItem(text = { Text("Study sets") }, onClick = { showTools = false; tool = "sets" })
-                                DropdownMenuItem(text = { Text("Research notes") }, onClick = { showTools = false; tool = "notes" })
+                                DropdownMenuItem(text = { Text("Research notes") }, onClick = {
+                                    showTools = false
+                                    if (onOpenResearchNotes == null) tool = "notes" else onOpenResearchNotes()
+                                })
                             }
                             DropdownMenuItem(text = { Text("Online references") }, onClick = { showTools = false; onlineSources = true })
                             if (notebook.searches.isNotEmpty()) {

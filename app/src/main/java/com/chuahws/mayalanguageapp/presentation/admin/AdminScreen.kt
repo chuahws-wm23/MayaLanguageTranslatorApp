@@ -2,7 +2,6 @@ package com.chuahws.mayalanguageapp.presentation.admin
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +47,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.Surface
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -60,8 +60,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -292,51 +290,15 @@ private fun DashboardContent(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.extraLarge,
-                colors = CardDefaults.cardColors(
-                    containerColor = Color.Transparent,
-                ),
-                elevation = CardDefaults.cardElevation(
-                    defaultElevation = 5.dp,
-                ),
+            val colors = MaterialTheme.colorScheme
+            Surface(
+                Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large,
+                color = colors.primaryContainer, contentColor = colors.onPrimaryContainer,
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    MaterialTheme.colorScheme.primary,
-                                    MaterialTheme.colorScheme.primary
-                                        .copy(alpha = 0.90f),
-                                    MaterialTheme.colorScheme.secondary,
-                                )
-                            )
-                        )
-                        .padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    SoftBadge(
-                        text = "Administrator",
-                        color = Color.White,
-                    )
-                    Text(
-                        text = displayName.ifBlank { "Welcome back" },
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                    )
-                    Text(
-                        text = email,
-                        color = Color.White.copy(alpha = 0.82f),
-                    )
-                    Text(
-                        text =
-                            "Manage users, vocabulary, feedback and system activity.",
-                        color = Color.White.copy(alpha = 0.82f),
-                    )
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Administration", style = MaterialTheme.typography.headlineMedium)
+                    Text(displayName.ifBlank { email }, style = MaterialTheme.typography.titleMedium)
+                    Text("Manage accounts, vocabulary and feedback.", style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }

@@ -281,8 +281,6 @@ private fun ProfileOverview(
                 Card(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge,
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF183B30))) {
                     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        Text("YOUR PLACE IN THE ARCHIVE", style = MaterialTheme.typography.labelMedium,
-                            color = Color(0xFFD5DDCA))
                         Row(verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                             Box {
@@ -317,11 +315,11 @@ private fun ProfileOverview(
                         Box(Modifier.weight(1f)) { ProfileFact("Account status", status) }
                     }
                 }
-                ProfileSection("ACCOUNT") {
+                ProfileSection("Account") {
                     ProfileAction(Icons.Rounded.PhotoCamera, "Profile photo", "Choose or change your picture", onOpenPhoto)
                     ProfileAction(Icons.Rounded.LockReset, "Password recovery", "Send a reset link to your email", onOpenPassword)
                 }
-                ProfileSection("SETTINGS") {
+                ProfileSection("Settings") {
                     val appearance = LocalMayaAppearance.current
                     Row(
                         Modifier.fillMaxWidth().toggleable(
@@ -333,14 +331,15 @@ private fun ProfileOverview(
                     ) {
                         Column(Modifier.weight(1f)) {
                             Text("Dark appearance", style = MaterialTheme.typography.titleSmall)
-                            Text(if (appearance.dark) "Dark" else "Light", style = MaterialTheme.typography.bodySmall)
+                            Text(if (appearance.dark) "Dark theme is on" else "Light theme is on",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         Switch(checked = appearance.dark, onCheckedChange = null)
                     }
                     ProfileAction(Icons.Rounded.Language, "App language", "English", onOpenLanguage)
                     ProfileAction(Icons.Rounded.Info, "About the archive", "Features, sources and recognition limits", onOpenAbout)
                 }
-                if (profile?.role == "admin") ProfileSection("ADMINISTRATION") {
+                if (profile?.role == "admin") ProfileSection("Administration") {
                     ProfileAction(Icons.Rounded.AdminPanelSettings, "Admin dashboard",
                         "Manage users, words and feedback", onOpenAdmin)
                 }
@@ -861,7 +860,7 @@ private fun ProfileDetailScaffold(
                             start = 18.dp,
                             top = 12.dp,
                             end = 18.dp,
-                            bottom = 112.dp,
+                            bottom = 28.dp,
                         )
                     ),
                 verticalArrangement = Arrangement.spacedBy(18.dp),

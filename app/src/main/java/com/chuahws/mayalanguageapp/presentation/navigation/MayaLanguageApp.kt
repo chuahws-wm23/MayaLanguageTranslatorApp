@@ -1,6 +1,5 @@
 package com.chuahws.mayalanguageapp.presentation.navigation
 
-import androidx.compose.ui.draw.clip
 
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -9,7 +8,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -22,12 +24,13 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MenuBook
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.Surface
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,7 +58,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -66,7 +68,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -74,8 +75,6 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.chuahws.mayalanguageapp.R
-import com.chuahws.mayalanguageapp.domain.model.InputType
-import com.chuahws.mayalanguageapp.domain.model.SavedVocabularyItem
 import com.chuahws.mayalanguageapp.presentation.admin.AdminScreen
 import com.chuahws.mayalanguageapp.presentation.analytics.AnalyticsScreen
 import com.chuahws.mayalanguageapp.presentation.app.AppDataViewModel
@@ -90,9 +89,9 @@ import com.chuahws.mayalanguageapp.presentation.history.ReportsScreen
 import com.chuahws.mayalanguageapp.presentation.home.HomeScreen
 import com.chuahws.mayalanguageapp.presentation.profile.ProfileScreen
 import com.chuahws.mayalanguageapp.presentation.saved.SavedScreen
+import com.chuahws.mayalanguageapp.presentation.theme.MayaSize
 import com.chuahws.mayalanguageapp.presentation.translation.GlyphRecognitionViewModel
 import com.chuahws.mayalanguageapp.presentation.translation.ImageTranslationScreen
-import com.chuahws.mayalanguageapp.presentation.translation.TranslationReplay
 import com.chuahws.mayalanguageapp.presentation.translation.TranslationViewModel
 import kotlinx.coroutines.launch
 
@@ -109,14 +108,29 @@ private enum class AppPage {
     PROFILE,
 }
 
+private fun AppPage.title(): String = when (this) {
+    AppPage.HOME -> "Maya Translate"
+    AppPage.IMAGE_TRANSLATION -> "Maya glyph scanner"
+    AppPage.DICTIONARY -> "Glyph dictionary"
+    AppPage.SAVED -> "Favourites"
+    AppPage.HISTORY -> "History"
+    AppPage.ANALYTICS -> "My activity"
+    AppPage.REPORTS -> "Reports"
+    AppPage.FEEDBACK -> "Feedback"
+    AppPage.PROFILE -> "Profile"
+    AppPage.NOTES -> "Research notes"
+}
+
 private enum class BottomItem(
     val label: String,
+    val page: AppPage,
+    val icon: ImageVector,
 ) {
-    HOME("Home"),
-    SCAN("Scan"),
-    DICTIONARY("Dictionary"),
-    HISTORY("History"),
-    PROFILE("Profile"),
+    HOME("Home", AppPage.HOME, Icons.Rounded.Home),
+    SCAN("Scan", AppPage.IMAGE_TRANSLATION, Icons.Rounded.CameraAlt),
+    DICTIONARY("Dictionary", AppPage.DICTIONARY, Icons.Rounded.MenuBook),
+    HISTORY("History", AppPage.HISTORY, Icons.Rounded.History),
+    PROFILE("Profile", AppPage.PROFILE, Icons.Rounded.Person),
 }
 
 private data class DrawerItem(
@@ -125,12 +139,8 @@ private data class DrawerItem(
     val icon: ImageVector,
 )
 
-private val translateDrawerItems = listOf(
+private val exploreDrawerItems = listOf(
     DrawerItem(AppPage.IMAGE_TRANSLATION, "Maya glyph scanner", Icons.Rounded.CameraAlt),
-)
-
-private val learnDrawerItems = listOf(
-    DrawerItem(AppPage.NOTES, "Research notes", Icons.Rounded.MenuBook),
     DrawerItem(
         AppPage.DICTIONARY,
         "Glyph dictionary",
@@ -143,8 +153,9 @@ private val learnDrawerItems = listOf(
     ),
 )
 
-private val activityDrawerItems = listOf(
-    DrawerItem(AppPage.REPORTS, "Reports", Icons.Rounded.Analytics),
+private val researchDrawerItems = listOf(
+    DrawerItem(AppPage.NOTES, "Research notes", Icons.Rounded.EditNote),
+    DrawerItem(AppPage.REPORTS, "Reports", Icons.Rounded.Description),
     DrawerItem(
         AppPage.HISTORY,
         "History",
@@ -302,7 +313,6 @@ private fun MainShell(
         }
     }
 
-    var dictionaryFromScan by rememberSaveable { mutableStateOf(false) }
     var reportsStartWithActivity by rememberSaveable { mutableStateOf(false) }
     var dictionarySign by rememberSaveable { mutableStateOf<Int?>(null) }
     var dictionaryDrawing by rememberSaveable { mutableStateOf<String?>(null) }
@@ -312,46 +322,41 @@ private fun MainShell(
     var adminUserView by rememberSaveable {
         mutableStateOf(false)
     }
-    var replayRequest by remember {
-        mutableStateOf<TranslationReplay?>(null)
-    }
-    var replayReturnPage by remember {
-        mutableStateOf<AppPage?>(null)
-    }
-    var replaySequence by remember { mutableLongStateOf(0L) }
+    var backStack by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var historyScanId by rememberSaveable { mutableStateOf<String?>(null) }
     val screenStateHolder = rememberSaveableStateHolder()
 
-    fun openSavedTranslation(item: SavedVocabularyItem) {
-        replaySequence += 1
-        // Saved text entries remain in the Saved list. Open the current
-        // glyph-only scanner instead of reviving the retired text translator.
-        replayRequest = null
-        replayReturnPage = null
-        page = AppPage.IMAGE_TRANSLATION
+    fun openDrawer() {
+        scope.launch { drawerState.open() }
     }
 
-    fun openDrawer() {
-        scope.launch {
-            drawerState.open()
-        }
+    fun showPage(destination: AppPage) {
+        dictionarySign = null
+        dictionaryDrawing = null
+        historyScanId = null
+        page = destination
+        scope.launch { drawerState.close() }
     }
 
     fun goTo(destination: AppPage) {
-        dictionaryFromScan = false
-        dictionarySign = null
-        dictionaryDrawing = null
+        backStack = arrayListOf()
         if (destination == AppPage.REPORTS) reportsStartWithActivity = false
-        replayRequest = null
-        replayReturnPage = null
-        page = destination
-        scope.launch {
-            drawerState.close()
-        }
+        showPage(destination)
     }
 
-    fun openDictionaryFromScan(sign: Int? = null, drawing: String? = null) {
-        goTo(AppPage.DICTIONARY)
-        dictionaryFromScan = true
+    fun openRelated(destination: AppPage) {
+        if (page == destination) return
+        if (backStack.lastOrNull() == destination.name) {
+            backStack = ArrayList(backStack.dropLast(1))
+        } else {
+            backStack = ArrayList(backStack + page.name)
+            if (destination == AppPage.REPORTS) reportsStartWithActivity = false
+        }
+        showPage(destination)
+    }
+
+    fun openReference(sign: Int? = null, drawing: String? = null) {
+        openRelated(AppPage.DICTIONARY)
         dictionarySign = sign
         dictionaryDrawing = drawing
     }
@@ -494,7 +499,7 @@ private fun MainShell(
                 appDataViewModel::deleteAdminDictionaryEntry,
             onSwitchToUserView = {
                 adminUserView = true
-                page = AppPage.HOME
+                goTo(AppPage.HOME)
             },
             onSignOut = {
                 appDataViewModel.clearUser()
@@ -512,30 +517,18 @@ private fun MainShell(
         }
     }
 
-    val backToScan = page == AppPage.DICTIONARY && dictionaryFromScan
     fun navigateBack() {
-        goTo(if (backToScan) AppPage.IMAGE_TRANSLATION else replayReturnPage ?: AppPage.HOME)
+        val previous = backStack.lastOrNull()?.let(AppPage::valueOf)
+        backStack = ArrayList(backStack.dropLast(1))
+        showPage(previous ?: AppPage.HOME)
     }
 
-    BackHandler(
-        enabled =
-            drawerState.isClosed &&
-                page != AppPage.HOME,
-    ) {
-        navigateBack()
-    }
+    BackHandler(enabled = drawerState.isClosed && page != AppPage.HOME) { navigateBack() }
 
-    val pageTitle = when (page) {
-        AppPage.HOME -> "Maya Translate"
-        AppPage.IMAGE_TRANSLATION -> "Maya glyph scanner"
-        AppPage.DICTIONARY -> "Glyph dictionary"
-        AppPage.SAVED -> "Favourites"
-        AppPage.HISTORY -> "History"
-        AppPage.ANALYTICS -> "My activity"
-        AppPage.REPORTS -> "Reports"
-        AppPage.FEEDBACK -> "Feedback"
-        AppPage.PROFILE -> "Profile"
-        AppPage.NOTES -> "Research notes"
+    val pageTitle = page.title()
+    val previousPage = backStack.lastOrNull()?.let(AppPage::valueOf)
+    val backLabel = previousPage?.let { previous ->
+        if (previous == AppPage.IMAGE_TRANSLATION) "Back to scan" else "Back to ${previous.title().lowercase()}"
     }
 
     ModalNavigationDrawer(
@@ -552,62 +545,26 @@ private fun MainShell(
                             vertical = 18.dp,
                         ),
                 ) {
-                    Image(
-                        painter = painterResource(
-                            R.drawable.maya_translate_logo
-                        ),
-                        contentDescription =
-                            "Maya Translate logo",
-                        modifier = Modifier
-                            .size(52.dp)
-                            .padding(start = 8.dp),
-                    )
-
-                    Text(
-                        text = "Maya Translate",
-                        style =
-                            MaterialTheme.typography.titleLarge,
-                        color =
-                            MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
-                        modifier =
-                            Modifier.padding(
-                                start = 12.dp,
-                                top = 8.dp,
-                                end = 12.dp,
-                            ),
-                    )
-
-                    Text(
-                        text =
-                            state.profile?.displayName
-                                ?.ifBlank { email }
-                                ?: email,
-                        style =
-                            MaterialTheme.typography.bodyMedium,
-                        modifier =
-                            Modifier.padding(
-                                start = 12.dp,
-                                top = 10.dp,
-                                end = 12.dp,
-                            ),
-                    )
-
-                    Text(
-                        text = email,
-                        style =
-                            MaterialTheme.typography.bodySmall,
-                        color =
-                            MaterialTheme.colorScheme
-                                .onSurfaceVariant,
-                        modifier =
-                            Modifier.padding(
-                                start = 12.dp,
-                                top = 2.dp,
-                                end = 12.dp,
-                                bottom = 16.dp,
-                            ),
-                    )
+                    Surface(
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        shape = MaterialTheme.shapes.large,
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    ) {
+                        Row(
+                            Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Image(painterResource(R.drawable.maya_translate_logo), null, Modifier.size(42.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text("Maya Translate", style = MaterialTheme.typography.titleLarge,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                Text(state.profile?.displayName?.takeIf(String::isNotBlank) ?: email,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer)
+                            }
+                        }
+                    }
 
                     NavigationDrawerItem(
                         selected =
@@ -626,26 +583,10 @@ private fun MainShell(
                         },
                     )
 
-                    DrawerSectionLabel("Translate")
-                    DrawerItems(
-                        items = translateDrawerItems,
-                        currentPage = page,
-                        onSelect = ::goTo,
-                    )
-
-                    DrawerSectionLabel("Learn")
-                    DrawerItems(
-                        items = learnDrawerItems,
-                        currentPage = page,
-                        onSelect = ::goTo,
-                    )
-
-                    DrawerSectionLabel("Activity")
-                    DrawerItems(
-                        items = activityDrawerItems,
-                        currentPage = page,
-                        onSelect = ::goTo,
-                    )
+                    DrawerSectionLabel("Explore")
+                    DrawerItems(exploreDrawerItems, page, ::goTo)
+                    DrawerSectionLabel("Research")
+                    DrawerItems(researchDrawerItems, page, ::goTo)
 
                     HorizontalDivider(
                         modifier = Modifier.padding(
@@ -670,59 +611,29 @@ private fun MainShell(
             topBar = {
                 if (page != AppPage.PROFILE) {
                     Column {
-                        CenterAlignedTopAppBar(
-                            title = {
-                                Text(
-                                    text = pageTitle,
-                                    style =
-                                        MaterialTheme
-                                            .typography
-                                            .titleLarge,
-                                )
-                            },
+                        TopAppBar(
+                            title = { Text(pageTitle, style = MaterialTheme.typography.titleLarge) },
                             navigationIcon = {
-                                IconButton(
-                                    onClick = {
-                                        if (backToScan || replayReturnPage != null) {
-                                            navigateBack()
-                                        } else {
-                                            openDrawer()
-                                        }
-                                    },
-                                ) {
-                                    Icon(
-                                        imageVector =
-                                            if (backToScan || replayReturnPage != null) {
-                                                Icons.Rounded.ArrowBack
-                                            } else {
-                                                Icons.Rounded.Menu
-                                            },
-                                        contentDescription =
-                                            when {
-                                                backToScan -> "Back to scan"
-                                                replayReturnPage != null -> "Back to saved or history"
-                                                else -> "Open menu"
-                                            },
-                                    )
+                                if (backLabel != null) {
+                                    IconButton(onClick = ::navigateBack) {
+                                        Icon(Icons.Rounded.ArrowBack, backLabel)
+                                    }
+                                } else {
+                                    IconButton(onClick = ::openDrawer) { Icon(Icons.Rounded.Menu, "Open menu") }
                                 }
                             },
-                            colors =
-                                TopAppBarDefaults
-                                    .centerAlignedTopAppBarColors(
-                                        containerColor =
-                                            MaterialTheme
-                                                .colorScheme
-                                                .surface,
-                                        titleContentColor =
-                                            MaterialTheme
-                                                .colorScheme
-                                                .onSurface,
-                                        navigationIconContentColor =
-                                            MaterialTheme
-                                                .colorScheme
-                                                .primary,
-                                    ),
+                            actions = {
+                                if (backLabel != null) {
+                                    IconButton(onClick = ::openDrawer) { Icon(Icons.Rounded.Menu, "Open menu") }
+                                }
+                            },
+                            colors = TopAppBarDefaults.topAppBarColors(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                navigationIconContentColor = MaterialTheme.colorScheme.primary,
+                                actionIconContentColor = MaterialTheme.colorScheme.primary,
+                            ),
                         )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                         if (
                             state.loading ||
@@ -734,94 +645,37 @@ private fun MainShell(
                 }
             },
             bottomBar = {
-                NavigationBar(
-                    modifier = Modifier.padding(horizontal = 10.dp).clip(MaterialTheme.shapes.large),
-                    containerColor =
-                        MaterialTheme
-                            .colorScheme.surface,
-                    tonalElevation = 2.dp,
-                ) {
-                    BottomItem.entries.forEach { item ->
-                        val itemPage =
-                            when (item) {
-                                BottomItem.HOME ->
-                                    AppPage.HOME
-
-                                BottomItem.SCAN ->
-                                    AppPage.IMAGE_TRANSLATION
-
-                                BottomItem.DICTIONARY ->
-                                    AppPage.DICTIONARY
-
-                                BottomItem.HISTORY ->
-                                    AppPage.HISTORY
-
-                                BottomItem.PROFILE ->
-                                    AppPage.PROFILE
+                Surface(color = MaterialTheme.colorScheme.surface) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        NavigationBar(
+                            modifier = Modifier.widthIn(max = MayaSize.contentMaxWidth).fillMaxWidth(),
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 0.dp,
+                        ) {
+                            val activeTab = when (page) {
+                                AppPage.REPORTS, AppPage.ANALYTICS, AppPage.SAVED -> AppPage.HISTORY
+                                AppPage.NOTES -> AppPage.DICTIONARY
+                                else -> page
                             }
-
-                        NavigationBarItem(
-                            modifier = Modifier.testTag("main-tab-${item.label}"),
-                            selected =
-                                page == itemPage,
-                            onClick = { if (page != itemPage) goTo(itemPage) },
-                            icon = {
-                                Icon(
-                                    imageVector =
-                                        when (item) {
-                                            BottomItem.HOME ->
-                                                Icons.Rounded.Home
-
-                                            BottomItem.SCAN ->
-                                                Icons.Rounded.CameraAlt
-
-                                            BottomItem.DICTIONARY ->
-                                                Icons.Rounded.MenuBook
-
-                                            BottomItem.HISTORY ->
-                                                Icons.Rounded.History
-
-                                            BottomItem.PROFILE ->
-                                                Icons.Rounded.Person
-                                        },
-                                    contentDescription =
-                                        item.label,
-                                )
-                            },
-                            label = {
-                                Text(
-                                    item.label,
-                                    style =
-                                        MaterialTheme
-                                            .typography
-                                            .labelMedium,
-                                )
-                            },
-                            colors =
-                                NavigationBarItemDefaults
-                                    .colors(
-                                        selectedIconColor =
-                                            MaterialTheme
-                                                .colorScheme
-                                                .primary,
-                                        selectedTextColor =
-                                            MaterialTheme
-                                                .colorScheme
-                                                .primary,
-                                        indicatorColor =
-                                            MaterialTheme
-                                                .colorScheme
-                                                .primaryContainer,
-                                        unselectedIconColor =
-                                            MaterialTheme
-                                                .colorScheme
-                                                .onSurfaceVariant,
-                                        unselectedTextColor =
-                                            MaterialTheme
-                                                .colorScheme
-                                                .onSurfaceVariant,
+                            val colors = MaterialTheme.colorScheme
+                            BottomItem.entries.forEach { item ->
+                                NavigationBarItem(
+                                    modifier = Modifier.testTag("main-tab-${item.label}"),
+                                    selected = activeTab == item.page,
+                                    onClick = { if (page != item.page) goTo(item.page) },
+                                    icon = { Icon(item.icon, item.label) },
+                                    label = { Text(item.label, style = MaterialTheme.typography.labelMedium) },
+                                    colors = NavigationBarItemDefaults.colors(
+                                        selectedIconColor = colors.primary,
+                                        selectedTextColor = colors.primary,
+                                        indicatorColor = colors.primaryContainer,
+                                        unselectedIconColor = colors.onSurfaceVariant,
+                                        unselectedTextColor = colors.onSurfaceVariant,
                                     ),
-                        )
+                                )
+                            }
+                        }
                     }
                 }
             },
@@ -832,162 +686,158 @@ private fun MainShell(
                 ),
             ) {
                 screenStateHolder.SaveableStateProvider(page.name) {
-                when (page) {
-                    AppPage.HOME ->
-                        HomeScreen(
-                            recentScans = state.history.filter { it.glyphScanRecord }
-                                .sortedByDescending { it.createdAtMillis }.take(3),
-                            displayName =
-                                state.profile
-                                    ?.displayName
-                                    .orEmpty(),
-                            onImageTranslation = {
-                                replayRequest = null
-                                replayReturnPage = null
-                                page = AppPage.IMAGE_TRANSLATION
-                            },
-                            onSaved = {
-                                page = AppPage.SAVED
-                            },
-                            onHistory = {
-                                page = AppPage.HISTORY
-                            },
-                            onAnalytics = {
-                                page =
-                                    AppPage.ANALYTICS
-                            },
-                            onFeedback = {
-                                page = AppPage.FEEDBACK
-                            },
-                            onDictionary = {
-                                page =
-                                    AppPage.DICTIONARY
-                            },
-                            onProfile = {
-                                page = AppPage.PROFILE
-                            },
-                        )
+                    when (page) {
+                        AppPage.HOME ->
+                            HomeScreen(
+                                recentScans = state.history.filter { it.glyphScanRecord }
+                                    .sortedByDescending { it.createdAtMillis }.take(3),
+                                displayName =
+                                    state.profile
+                                        ?.displayName
+                                        .orEmpty(),
+                                onImageTranslation = { openRelated(AppPage.IMAGE_TRANSLATION) },
+                                onSaved = { openRelated(AppPage.SAVED) },
+                                onHistory = { openRelated(AppPage.HISTORY) },
+                                onAnalytics = { openRelated(AppPage.ANALYTICS) },
+                                onFeedback = { openRelated(AppPage.FEEDBACK) },
+                                onDictionary = { openRelated(AppPage.DICTIONARY) },
+                                onProfile = { openRelated(AppPage.PROFILE) },
+                                onNotes = { openRelated(AppPage.NOTES) },
+                                onReports = { openRelated(AppPage.REPORTS) },
+                                onOpenRecentScan = { scan ->
+                                    openRelated(AppPage.HISTORY)
+                                    historyScanId = scan.translationId
+                                },
+                            )
 
-                    AppPage.IMAGE_TRANSLATION ->
-                        ImageTranslationScreen(
-                            viewModel = translationViewModel,
-                            replay = replayRequest
-                                ?.takeIf { it.mode == InputType.IMAGE },
-                            onSaveEntry = appDataViewModel::saveEntry,
-                            onRecordGlyphScan = appDataViewModel::recordGlyphScan,
-                            onToggleGlyphFavorite = appDataViewModel::toggleGlyphFavorite,
-                            savedGlyphIds = state.savedVocabulary
-                                .filter { it.glyphScanRecord }
-                                .map { it.savedId }
-                                .toSet(),
-                            onOpenHistory = { goTo(AppPage.HISTORY) },
-                            onOpenFavourites = { goTo(AppPage.SAVED) },
-                            onOpenDictionary = { openDictionaryFromScan() },
-                            onOpenSign = ::openDictionaryFromScan,
-                            glyphModel = glyphModel,
-                        )
+                        AppPage.IMAGE_TRANSLATION ->
+                            ImageTranslationScreen(
+                                viewModel = translationViewModel,
+                                onSaveEntry = appDataViewModel::saveEntry,
+                                onRecordGlyphScan = appDataViewModel::recordGlyphScan,
+                                onToggleGlyphFavorite = appDataViewModel::toggleGlyphFavorite,
+                                savedGlyphIds = state.savedVocabulary
+                                    .filter { it.glyphScanRecord }
+                                    .map { it.savedId }
+                                    .toSet(),
+                                onOpenHistory = { openRelated(AppPage.HISTORY) },
+                                onOpenFavourites = { openRelated(AppPage.SAVED) },
+                                onOpenDictionary = { openReference() },
+                                onOpenSign = ::openReference,
+                                glyphModel = glyphModel,
+                            )
 
-                    AppPage.NOTES -> GlyphDictionaryHubScreen(
-                        accountId = state.userId ?: "local",
-                        notesOnly = true,
-                        onOpenDictionary = { goTo(AppPage.DICTIONARY) },
-                    )
-                    AppPage.DICTIONARY ->
-                        GlyphDictionaryHubScreen(
+                        AppPage.NOTES -> GlyphDictionaryHubScreen(
                             accountId = state.userId ?: "local",
-                            requestedSign = dictionarySign,
-                            requestedDrawing = dictionaryDrawing,
-                            onReferenceOpened = { dictionarySign = null; dictionaryDrawing = null },
-                            onBackToScan = if (backToScan) ::navigateBack else null,
+                            notesOnly = true,
+                            onOpenDictionary = { openRelated(AppPage.DICTIONARY) },
                         )
+                        AppPage.DICTIONARY ->
+                            GlyphDictionaryHubScreen(
+                                accountId = state.userId ?: "local",
+                                requestedSign = dictionarySign,
+                                requestedDrawing = dictionaryDrawing,
+                                onReferenceOpened = { dictionarySign = null; dictionaryDrawing = null },
+                                onBackToScan = if (backLabel != null) ::navigateBack else null,
+                                referenceCloseLabel = backLabel ?: "Close",
+                                onOpenResearchNotes = { openRelated(AppPage.NOTES) },
+                            )
 
-                    AppPage.SAVED ->
-                        SavedScreen(
-                            items =
-                                state
-                                    .savedVocabulary,
-                            onRemove =
-                                appDataViewModel
-                                    ::removeSaved,
-                            onTranslate = ::openSavedTranslation,
-                        )
+                        AppPage.SAVED ->
+                            SavedScreen(
+                                items =
+                                    state
+                                        .savedVocabulary,
+                                onRemove =
+                                    appDataViewModel
+                                        ::removeSaved,
+                                onOpenScan = { openRelated(AppPage.IMAGE_TRANSLATION) },
+                                onOpenReference = { openReference(it) },
+                                onOpenHistory = { openRelated(AppPage.HISTORY) },
+                            )
 
-                    AppPage.HISTORY ->
-                        HistoryScreen(
+                        AppPage.HISTORY ->
+                            HistoryScreen(
+                                history = state.history,
+                                onDelete = appDataViewModel::deleteHistory,
+                                savedGlyphIds = state.savedVocabulary
+                                    .filter { it.glyphScanRecord }
+                                    .map { it.savedId }
+                                    .toSet(),
+                                onToggleGlyphFavorite = appDataViewModel::toggleGlyphFavorite,
+                                onOpenReports = { openRelated(AppPage.REPORTS) },
+                                onOpenScan = { openRelated(AppPage.IMAGE_TRANSLATION) },
+                                onOpenReference = { openReference(it) },
+                                requestedScanId = historyScanId,
+                                onRequestedScanOpened = { historyScanId = null },
+                            )
+
+                        AppPage.REPORTS -> ReportsScreen(
                             history = state.history,
-                            onDelete = appDataViewModel::deleteHistory,
-                            savedGlyphIds = state.savedVocabulary
-                                .filter { it.glyphScanRecord }
-                                .map { it.savedId }
-                                .toSet(),
-                            onToggleGlyphFavorite = appDataViewModel::toggleGlyphFavorite,
-                            onOpenReports = { goTo(AppPage.REPORTS) },
+                            analytics = state.analytics,
+                            loading = state.loading,
+                            startWithActivity = reportsStartWithActivity,
+                            onModeChanged = { reportsStartWithActivity = it },
+                            onOpenScan = { openRelated(AppPage.IMAGE_TRANSLATION) },
                         )
 
-                    AppPage.REPORTS -> ReportsScreen(
-                        history = state.history,
-                        analytics = state.analytics,
-                        loading = state.loading,
-                        startWithActivity = reportsStartWithActivity,
-                    )
+                        AppPage.ANALYTICS ->
+                            AnalyticsScreen(
+                                analytics =
+                                    state.analytics,
+                                history = state.history,
+                                onOpenReports = {
+                                    openRelated(AppPage.REPORTS)
+                                    reportsStartWithActivity = true
+                                },
+                            )
 
-                    AppPage.ANALYTICS ->
-                        AnalyticsScreen(
-                            analytics =
-                                state.analytics,
-                            history = state.history,
-                            onOpenReports = {
-                                goTo(AppPage.REPORTS)
-                                reportsStartWithActivity = true
-                            },
-                        )
+                        AppPage.FEEDBACK ->
+                            FeedbackScreen(
+                                email = state.profile?.email
+                                    ?.takeIf(String::isNotBlank)
+                                    ?: email,
+                                submissionVersion =
+                                    state
+                                        .feedbackSubmissionVersion,
+                                submitting =
+                                    state
+                                        .feedbackSubmitting,
+                                onSubmit = {
+                                        rating,
+                                        comment,
+                                    ->
+                                    appDataViewModel
+                                        .submitFeedback(
+                                            email = email,
+                                            rating = rating,
+                                            comment = comment,
+                                        )
+                                },
+                            )
 
-                    AppPage.FEEDBACK ->
-                        FeedbackScreen(
-                            email = state.profile?.email
-                                ?.takeIf(String::isNotBlank)
-                                ?: email,
-                            submissionVersion =
-                                state
-                                    .feedbackSubmissionVersion,
-                            submitting =
-                                state
-                                    .feedbackSubmitting,
-                            onSubmit = {
-                                    rating,
-                                    comment,
-                                ->
-                                appDataViewModel
-                                    .submitFeedback(
-                                        email = email,
-                                        rating = rating,
-                                        comment = comment,
-                                    )
-                            },
-                        )
-
-                    AppPage.PROFILE ->
-                        ProfileScreen(
-                            profile = state.profile,
-                            email = email,
-                            onOpenMenu = ::openDrawer,
-                            onUpdateName =
-                                appDataViewModel
-                                    ::updateDisplayName,
-                            onResetPassword =
-                                authViewModel
-                                    ::sendPasswordReset,
-                            onOpenAdmin = {
-                                adminUserView = false
-                            },
-                            onSignOut = {
-                                appDataViewModel
-                                    .clearUser()
-                                authViewModel
-                                    .signOut()
-                            },
-                        )
-                }
+                        AppPage.PROFILE ->
+                            ProfileScreen(
+                                profile = state.profile,
+                                email = email,
+                                onOpenMenu = ::openDrawer,
+                                onUpdateName =
+                                    appDataViewModel
+                                        ::updateDisplayName,
+                                onResetPassword =
+                                    authViewModel
+                                        ::sendPasswordReset,
+                                onOpenAdmin = {
+                                    adminUserView = false
+                                },
+                                onSignOut = {
+                                    appDataViewModel
+                                        .clearUser()
+                                    authViewModel
+                                        .signOut()
+                                },
+                            )
+                    }
                 }
             }
         }

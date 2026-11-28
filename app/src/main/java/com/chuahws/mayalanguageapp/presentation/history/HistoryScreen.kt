@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -30,6 +32,8 @@ import com.chuahws.mayalanguageapp.domain.model.GlyphScanRecords
 import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
 import com.chuahws.mayalanguageapp.presentation.components.AppGradientBackground
 import com.chuahws.mayalanguageapp.presentation.components.GlyphScanThumbnail
+import com.chuahws.mayalanguageapp.presentation.components.EmptyStatePanel
+import com.chuahws.mayalanguageapp.presentation.components.ScreenIntro
 import com.chuahws.mayalanguageapp.presentation.components.GlyphScanDetailsDialog
 import java.text.DateFormat
 import java.util.Date
@@ -42,9 +46,14 @@ fun HistoryScreen(
     savedGlyphIds: Set<String> = emptySet(),
     onToggleGlyphFavorite: (TranslationRecord) -> Unit = {},
     onOpenReports: (() -> Unit)? = null,
+    onOpenScan: (() -> Unit)? = null,
+    onOpenReference: ((Int) -> Unit)? = null,
+    requestedScanId: String? = null,
+    onRequestedScanOpened: () -> Unit = {},
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    var page by rememberSaveable(query) { mutableIntStateOf(1) }
+    var reviewOnly by rememberSaveable { mutableStateOf(false) }
+    var page by rememberSaveable(query, reviewOnly) { mutableIntStateOf(1) }
     val listState = rememberLazyListState()
     val focus = LocalFocusManager.current
     var reportId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -57,19 +66,27 @@ fun HistoryScreen(
                 translatedText = visible.joinToString(" · ") { "${it.reading}: ${it.englishGloss}" }.ifEmpty { "No match found" })
         }.sortedByDescending { it.createdAtMillis }
     }
-    val filtered = remember(scans, query) {
+    val filtered = remember(scans, query, reviewOnly) {
         val q = query.trim()
         scans.filter { scan ->
-            q.isEmpty() || scan.glyphCandidates.any {
+            val matchesQuery = q.isEmpty() || scan.glyphCandidates.any {
                 it.englishGloss.contains(q,true) || it.reading.contains(q,true) || it.twkmSign.toString().contains(q)
             } || scan.translatedText.contains(q,true)
+            val hasUnmatchedRegion = scan.glyphCandidates.size < scan.glyphRegionCount.coerceAtLeast(1)
+            matchesQuery && (!reviewOnly || hasUnmatchedRegion)
         }
     }
     val currentPage = ListPaging.safePage(page, filtered.size)
     val entries = ListPaging.pageItems(filtered, currentPage)
-    LaunchedEffect(query, currentPage) {
+    LaunchedEffect(query, reviewOnly, currentPage) {
         page = currentPage
         listState.scrollToItem(0)
+    }
+    LaunchedEffect(requestedScanId, scans) {
+        if (requestedScanId != null && scans.any { it.translationId == requestedScanId }) {
+            selectedId = requestedScanId
+            onRequestedScanOpened()
+        }
     }
     scans.firstOrNull { it.translationId == reportId }?.let { ScanReportDialog(it) { reportId = null } }
     scans.firstOrNull { reportId == null && it.translationId == selectedId }?.let { scan ->
@@ -81,6 +98,9 @@ fun HistoryScreen(
             actionLabel = if (saved) "Remove favourite" else "Save to favourites",
             onAction = { onToggleGlyphFavorite(scan) },
             onExport = { reportId = scan.translationId },
+            onOpenReference = onOpenReference?.let { open ->
+                { sign -> selectedId = null; open(sign) }
+            },
             onDelete = { selectedId = null; pendingDeleteId = scan.translationId },
         )
     }
@@ -99,15 +119,13 @@ fun HistoryScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
-                Text("YOUR GLYPH JOURNAL", style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.height(6.dp))
-                Text("Scan history", style = MaterialTheme.typography.headlineLarge)
-                Text("Revisit the images and possible meanings you explored.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (onOpenReports != null) {
-                    OutlinedButton(onClick = onOpenReports, modifier = Modifier.fillMaxWidth()) { Text("Create a report") }
+                ScreenIntro("Scan history", "Review saved images, revisit catalogue entries, or prepare a report.")
+                if (onOpenReports != null && scans.isNotEmpty()) {
+                    OutlinedButton(onClick = onOpenReports, modifier = Modifier.padding(top = 10.dp)) {
+                        Icon(Icons.Rounded.Description, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Create a report")
+                    }
                 }
             }
             stickyHeader {
@@ -117,9 +135,14 @@ fun HistoryScreen(
                         modifier = Modifier.fillMaxWidth(), singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
                         trailingIcon = { ClearSearchButton(query) { query = "" } },
                         label = { Text("Search meaning, reading or sign number") },
                         shape = MaterialTheme.shapes.large)
+                    if (scans.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(!reviewOnly, { reviewOnly = false }, { Text("All scans") })
+                        FilterChip(reviewOnly, { reviewOnly = true }, { Text("Needs review") })
+                    }
                     ListPaginationControls(filtered.size, currentPage, { page = it })
                     Text(if (filtered.isEmpty()) "0 entries" else
                         "${ListPaging.firstVisibleIndex(currentPage,filtered.size)}–${ListPaging.lastVisibleIndex(currentPage,filtered.size)} of ${filtered.size} " +
@@ -128,16 +151,16 @@ fun HistoryScreen(
                 }
             }
             if (filtered.isEmpty()) item {
-                Column(Modifier.fillMaxWidth().padding(vertical = 42.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(36.dp),
-                        tint = MaterialTheme.colorScheme.primary)
-                    Text(if (scans.isEmpty()) "Your first discovery starts here" else "No matching scans",
-                        style = MaterialTheme.typography.titleLarge)
-                    Text(if (scans.isEmpty()) "Save a scan to keep its picture and possible meaning together."
-                        else "Try another meaning or Maya reading.",
-                        style = MaterialTheme.typography.bodyMedium)
+                when {
+                    scans.isEmpty() -> EmptyStatePanel(Icons.Rounded.History, "Your first discovery starts here",
+                        "After you scan a glyph, its image and results will appear here.",
+                        actionLabel = "Scan a glyph", onAction = onOpenScan)
+                    reviewOnly && query.isBlank() -> EmptyStatePanel(Icons.Rounded.History, "No scans need review",
+                        "Scans with at least one unmatched region will appear here.",
+                        actionLabel = "Show all scans", onAction = { reviewOnly = false })
+                    else -> EmptyStatePanel(Icons.Rounded.Search, "No matching scans",
+                        "Search for a different meaning, Maya reading, or TWKM sign number.",
+                        actionLabel = "Clear search", onAction = { query = "" })
                 }
             }
             items(entries, key = { it.translationId }) { scan ->
@@ -152,14 +175,14 @@ fun HistoryScreen(
                             GlyphScanThumbnail(scan.glyphImageBase64, side = 100.dp)
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Text(if (scan.glyphRegionCount > 1) "${scan.glyphRegionCount} scanned regions" else "SCANNED GLYPH",
+                            Text(if (scan.glyphRegionCount > 1) "${scan.glyphRegionCount} scanned regions" else "Glyph scan",
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             Text(best?.englishGloss ?: "No match found",
                                 style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                             best?.let { Text("${it.reading} · TWKM #${it.twkmSign}",
                                 style = MaterialTheme.typography.bodyMedium) }
                             Text(if (best != null && scan.glyphRegionCount > 1) "First candidate · tap for all saved results"
-                                else if (best != null) "Possible meaning · unconfirmed" else "Try a clearer photo",
+                                else if (best != null) "Possible meaning · unconfirmed" else "Needs review",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(dateLabel(scan.createdAtMillis), style = MaterialTheme.typography.labelSmall,

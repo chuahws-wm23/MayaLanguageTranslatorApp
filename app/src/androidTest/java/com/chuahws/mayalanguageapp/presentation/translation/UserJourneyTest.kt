@@ -96,10 +96,13 @@ class UserJourneyTest {
             field("Password").performTextReplacement("GlyphTest123!")
             button("Sign in").performScrollTo().performClick()
             compose.waitUntil(10_000) { app.uiState.value.profile?.displayName=="Journey explorer" && !app.uiState.value.loading }
-            compose.onNodeWithText("Welcome back").assertExists()
+            button("Scan a glyph").assertExists()
             shot("home")
             tab("Scan").performClick()
             button("Gallery").performScrollTo().performClick()
+            compose.waitUntil(25_000) {
+                compose.onAllNodes(hasText("Scan picture") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+            }
             compose.onNodeWithText("Scan picture").performScrollTo().performClick()
             compose.waitUntil(60_000) { app.uiState.value.history.size==1 }
             assertEquals(1,pickerCalls)
@@ -112,10 +115,19 @@ class UserJourneyTest {
             compose.waitUntil(10_000) { app.uiState.value.savedVocabulary.size==1 }
             compose.waitUntil(15_000) { app.uiState.value.message==null }
             button("View favourites").performScrollTo().performClick()
+            compose.onNodeWithText("Glyph · ${reference.reading}").assertExists().performClick()
+            button("Open in dictionary").performScrollTo().performClick()
+            compose.waitUntil(20_000) { compose.onAllNodesWithText("Back to favourites").fetchSemanticsNodes().isNotEmpty() }
+            button("Back to favourites").performClick()
             compose.onNodeWithText("Glyph · ${reference.reading}").assertExists()
             tab("History").performClick()
             compose.onNodeWithText(reference.english).assertExists()
             shot("history")
+            button("Create a report").performScrollTo().performClick()
+            compose.onNodeWithText("Research reports").assertExists()
+            shot("reports")
+            compose.onNodeWithContentDescription("Back to history").performClick()
+            compose.onNodeWithText(reference.english).assertExists()
             tab("Dictionary").performClick()
             field("Meaning, reading or ID").performTextReplacement("200")
             field("Meaning, reading or ID").performImeAction()

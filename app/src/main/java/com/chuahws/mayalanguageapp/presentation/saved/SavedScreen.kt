@@ -3,6 +3,7 @@ package com.chuahws.mayalanguageapp.presentation.saved
 import com.chuahws.mayalanguageapp.domain.service.GlyphDisplayPolicy
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -46,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import com.chuahws.mayalanguageapp.domain.model.SavedVocabularyItem
 import com.chuahws.mayalanguageapp.presentation.components.AppGradientBackground
 import com.chuahws.mayalanguageapp.presentation.components.SoftBadge
+import com.chuahws.mayalanguageapp.presentation.components.EmptyStatePanel
+import com.chuahws.mayalanguageapp.presentation.components.ScreenIntro
 import com.chuahws.mayalanguageapp.presentation.components.SpeakButton
 import com.chuahws.mayalanguageapp.presentation.components.ListPaginationControls
 import com.chuahws.mayalanguageapp.presentation.components.TranslationDetailsDialog
@@ -57,7 +60,10 @@ import com.chuahws.mayalanguageapp.domain.service.ListPaging
 fun SavedScreen(
     items: List<SavedVocabularyItem>,
     onRemove: (SavedVocabularyItem) -> Unit,
-    onTranslate: (SavedVocabularyItem) -> Unit,
+    onTranslate: ((SavedVocabularyItem) -> Unit)? = null,
+    onOpenScan: (() -> Unit)? = null,
+    onOpenReference: ((Int) -> Unit)? = null,
+    onOpenHistory: (() -> Unit)? = null,
 ) {
     val displayItems = items.map { item ->
         if (!item.glyphScanRecord) item else {
@@ -65,7 +71,7 @@ fun SavedScreen(
             val sameBest = visible.firstOrNull() != null && visible.firstOrNull() == item.glyphCandidates.firstOrNull()
             item.copy(glyphCandidates = visible,
                 mayaText = if (sameBest) item.mayaText else visible.firstOrNull()?.reading ?: "No match found",
-                englishText = if (sameBest) item.englishText else visible.firstOrNull()?.englishGloss ?: "No reference above 85% similarity")
+                englishText = if (sameBest) item.englishText else visible.firstOrNull()?.englishGloss ?: "No reference suggestion was saved")
         }
     }
     var query by rememberSaveable {
@@ -96,6 +102,7 @@ fun SavedScreen(
             candidates = selectedItem.glyphCandidates,
             secondaryText = "Favourite glyph scan · proposed matches only",
             scanKind = selectedItem.glyphScanKind,
+            onOpenReference = onOpenReference?.let { open -> { sign -> selectedSavedId = null; open(sign) } },
             onDismiss = { selectedSavedId = null },
             actionLabel = "Remove favourite",
             onAction = {
@@ -117,9 +124,8 @@ fun SavedScreen(
             pronunciation = selectedItem.pronunciation,
             spokenMayaText = selectedItem.mayaText,
             onDismiss = { selectedSavedId = null },
-            onTranslate = {
-                selectedSavedId = null
-                onTranslate(selectedItem)
+            onTranslate = onTranslate?.let { translate ->
+                { selectedSavedId = null; translate(selectedItem) }
             },
             onDelete = {
                 selectedSavedId = null
@@ -207,6 +213,8 @@ fun SavedScreen(
         Column(
             modifier = Modifier.fillMaxSize(),
         ) {
+            ScreenIntro("Your favourites", "Keep glyph scans and words you want to revisit.",
+                Modifier.padding(start = 18.dp, top = 16.dp, end = 18.dp))
             OutlinedTextField(
                 value = query,
                 onValueChange = {
@@ -289,36 +297,19 @@ fun SavedScreen(
             }
 
             if (filtered.isEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        Icons.Rounded.BookmarkBorder,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = if (items.isEmpty()) {
-                            "No favourites yet"
-                        } else {
-                            "No matching favourites"
-                        },
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(top = 10.dp),
-                    )
-                    Text(
-                        text = if (items.isEmpty()) {
-                            "Save a scan or vocabulary item to build your collection."
-                        } else {
-                            "Try another search or filter."
-                        },
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
+                Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
+                    if (items.isEmpty()) {
+                        val browse = onOpenHistory ?: onOpenScan
+                        EmptyStatePanel(Icons.Rounded.BookmarkBorder, "No favourites yet",
+                            "Favourite a glyph from a scan result or from History.",
+                            actionLabel = if (onOpenHistory != null) "Open history" else "Scan a glyph",
+                            onAction = browse)
+                    } else {
+                        EmptyStatePanel(Icons.Rounded.Search, "No matching favourites",
+                            "Try a different search or show all your saved items.",
+                            actionLabel = "Reset filters",
+                            onAction = { query = ""; category = "All"; currentPage = 1 })
+                    }
                 }
             } else {
                 LazyColumn(

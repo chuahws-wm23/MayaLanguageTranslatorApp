@@ -7,6 +7,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,6 +19,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
+import com.chuahws.mayalanguageapp.R
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -36,6 +43,7 @@ import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphScanPreviewCodec
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphCrop
 import com.chuahws.mayalanguageapp.presentation.components.AppGradientBackground
+import com.chuahws.mayalanguageapp.presentation.components.ScreenIntro
 import com.chuahws.mayalanguageapp.presentation.components.TranslationResultCard
 
 /** Photo entry point: new images use glyph recognition, not Latin-script OCR. */
@@ -139,13 +147,20 @@ internal fun GlyphPhotoScreen(
     AppGradientBackground {
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(20.dp),
             verticalArrangement=Arrangement.spacedBy(16.dp)) {
-            Text("THE GLYPH STUDIO",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary)
-            Text("Discover a glyph",style=MaterialTheme.typography.headlineLarge)
-            Text(if(state.bitmap==null)"Choose a photo to begin." else "Scan the picture to find and compare glyphs automatically.",
-                style=MaterialTheme.typography.bodyLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            ScreenIntro(
+                title = "Discover a glyph",
+                description = when {
+                    state.busy && state.bitmap == null -> "Opening your photo."
+                    state.busy -> "Comparing the image with catalogue drawings."
+                    state.bitmap == null -> "Choose a photo or take one in even light."
+                    state.referenceMatches != null || state.multiple.isNotEmpty() -> "Review the boxed area and its results below."
+                    else -> "Your photo is ready. Scan it to find and compare glyphs."
+                },
+            )
             Card(Modifier.fillMaxWidth(),shape=MaterialTheme.shapes.extraLarge,
                 colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surface)) {
                 Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+                    if (state.bitmap == null) ScannerPlaceholder()
                     state.bitmap?.let { image ->
                         if (mode == "multiple" && state.multiple.isNotEmpty()) {
                             GlyphRegionOverlay(image,state.multiple,selectedRegion) { selectedRegion=it }
@@ -158,7 +173,7 @@ internal fun GlyphPhotoScreen(
                             modifier=Modifier.fillMaxWidth().height(240.dp),contentScale=ContentScale.Fit)
                     }
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                        Button(onClick={gallery.launch("image/*")},enabled=!state.busy,
+                        OutlinedButton(onClick={gallery.launch("image/*")},enabled=!state.busy,
                             contentPadding=PaddingValues(horizontal=12.dp,vertical=12.dp),
                             modifier=Modifier.weight(1f).fillMaxHeight().heightIn(min=52.dp)) {
                             Icon(Icons.Rounded.PhotoLibrary,contentDescription=null,modifier=Modifier.size(20.dp))
@@ -178,13 +193,18 @@ internal fun GlyphPhotoScreen(
                             onClick = glyphModel::scanPicture,
                             enabled = !state.busy,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                            shape = MaterialTheme.shapes.small,
                         ) { Text("Scan picture") }
                     }
                 }
             }
+            if (state.bitmap == null && onOpenDictionary != null && !state.busy) {
+                TextButton(onClick = onOpenDictionary) { Text("Browse the dictionary instead") }
+            }
             if(state.busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text(state.multipleProgress ?: "Comparing your photo…",style=MaterialTheme.typography.bodyMedium)
+                val progress = state.multipleProgress ?: if (state.bitmap == null) "Loading photo…" else "Comparing your photo…"
+                Text(progress, style = MaterialTheme.typography.bodyMedium)
             }
             (permissionMessage ?: state.message)?.let {
                 Surface(color=MaterialTheme.colorScheme.errorContainer,shape=MaterialTheme.shapes.large) {
@@ -216,6 +236,35 @@ internal fun GlyphPhotoScreen(
                 }
             }
             Spacer(Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun ScannerPlaceholder() {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        Modifier.fillMaxWidth(), color = colors.surfaceContainerLow,
+        shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, colors.outlineVariant),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.size(118.dp), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.matchParentSize()) {
+                    val length = 16.dp.toPx()
+                    val line = 2.dp.toPx()
+                    for (x in listOf(0f, size.width)) for (y in listOf(0f, size.height)) {
+                        val dx = if (x == 0f) length else -length
+                        val dy = if (y == 0f) length else -length
+                        drawLine(colors.primary, Offset(x, y), Offset(x + dx, y), line)
+                        drawLine(colors.primary, Offset(x, y), Offset(x, y + dy), line)
+                    }
+                }
+                Image(painterResource(R.drawable.obsidian_ajaw_art), null, Modifier.size(86.dp),
+                    colorFilter = ColorFilter.tint(colors.onSurfaceVariant), alpha = .72f)
+            }
+            Text("Keep the complete glyph in frame", style = MaterialTheme.typography.labelLarge,
+                color = colors.onSurfaceVariant)
         }
     }
 }

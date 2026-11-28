@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -20,7 +21,6 @@ import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -41,7 +41,6 @@ import com.chuahws.mayalanguageapp.presentation.components.AppGradientBackground
 import com.chuahws.mayalanguageapp.presentation.theme.MayaBlue
 import com.chuahws.mayalanguageapp.presentation.theme.MayaGreen
 import com.chuahws.mayalanguageapp.presentation.theme.MayaOrange
-import com.chuahws.mayalanguageapp.presentation.theme.MayaPurple
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -73,16 +72,11 @@ fun AnalyticsScreen(
                         start = 18.dp,
                         top = 18.dp,
                         end = 18.dp,
-                        bottom = 112.dp,
+                        bottom = 28.dp,
                     )
                 ),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (onOpenReports != null) {
-                androidx.compose.material3.OutlinedButton(onClick = onOpenReports, modifier = Modifier.fillMaxWidth()) {
-                    Text("Create activity PDF")
-                }
-            }
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.extraLarge,
@@ -97,7 +91,7 @@ fun AnalyticsScreen(
                 ) {
                     AccentIcon(
                         icon = Icons.Rounded.Analytics,
-                        color = MayaPurple,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                     Column {
                         Text(
@@ -106,7 +100,7 @@ fun AnalyticsScreen(
                             fontWeight = FontWeight.Bold,
                         )
                         Text(
-                            text = "See how you’ve been using the app.",
+                            text = "Review your lookups and saved items by week.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -114,15 +108,20 @@ fun AnalyticsScreen(
                 }
             }
 
+            if (onOpenReports != null) {
+                androidx.compose.material3.OutlinedButton(onClick = onOpenReports, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Create activity PDF")
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 SummaryCard(
                     value = analytics.totalTranslations.toString(),
-                    label = "Translations",
+                    label = "Recorded lookups",
                     icon = Icons.Rounded.Keyboard,
-                    color = MayaPurple,
+                    color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f),
                 )
                 SummaryCard(

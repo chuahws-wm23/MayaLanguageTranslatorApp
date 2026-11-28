@@ -34,7 +34,7 @@ fun TranslationDetailsDialog(
     translationText: String,
     metadata: String,
     onDismiss: () -> Unit,
-    onTranslate: () -> Unit,
+    onTranslate: (() -> Unit)?,
     onDelete: (() -> Unit)? = null,
     pronunciation: String? = null,
     spokenMayaText: String? = null,
@@ -107,7 +107,7 @@ fun TranslationDetailsDialog(
                     )
                 }
 
-                Button(
+                if (onTranslate != null) Button(
                     onClick = onTranslate,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                 ) {

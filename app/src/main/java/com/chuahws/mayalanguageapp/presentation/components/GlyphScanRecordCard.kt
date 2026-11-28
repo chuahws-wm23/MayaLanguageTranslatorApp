@@ -41,7 +41,6 @@ import com.chuahws.mayalanguageapp.domain.model.GlyphScanCandidate
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphLearningNotes
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphMoreLearningNotes
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphScanPreviewCodec
-import java.util.Locale
 
 /** Render the small cropped photo preview that was explicitly stored with this scan. */
 @Composable
@@ -92,6 +91,7 @@ fun GlyphScanDetailsDialog(
     onAction: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
     onExport: (() -> Unit)? = null,
+    onOpenReference: ((Int) -> Unit)? = null,
 ) {
     val uri = LocalUriHandler.current
     AlertDialog(
@@ -104,9 +104,6 @@ fun GlyphScanDetailsDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (onExport != null) {
-                    OutlinedButton(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("Export PDF") }
-                }
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -129,10 +126,13 @@ fun GlyphScanDetailsDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+                if (onExport != null) {
+                    OutlinedButton(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("Export PDF") }
+                }
                 HorizontalDivider()
                 if (GlyphDisplayPolicy.visible(candidates).isEmpty()) {
                     Text(
-                        "No match found. No reference exceeded 85% visual similarity.",
+                        "No match found in the saved results.",
                     )
                 } else {
                     Text("Possible reference matches",
@@ -165,6 +165,11 @@ fun GlyphScanDetailsDialog(
                                 val note = remember(candidate.twkmSign) {
                                     GlyphLearningNotes.forSign(candidate.twkmSign)
                                         ?: GlyphMoreLearningNotes.forSign(candidate.twkmSign)
+                                }
+                                if (onOpenReference != null) {
+                                    TextButton(onClick = { onOpenReference(candidate.twkmSign) }) {
+                                        Text("Open in dictionary")
+                                    }
                                 }
                                 TextButton(onClick = { expanded = !expanded }) {
                                     Text(if (expanded) "Hide reference details" else

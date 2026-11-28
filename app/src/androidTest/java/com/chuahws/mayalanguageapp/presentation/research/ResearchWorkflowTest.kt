@@ -5,6 +5,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
+import com.chuahws.mayalanguageapp.domain.model.GlyphScanCandidate
+import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
+import com.chuahws.mayalanguageapp.presentation.history.ReportPreview
 import com.chuahws.mayalanguageapp.presentation.dictionary.DictionaryNotebook
 import com.chuahws.mayalanguageapp.presentation.dictionary.DictionaryNotebookStore
 import com.chuahws.mayalanguageapp.presentation.dictionary.GlyphDictionaryHubScreen
@@ -38,9 +41,9 @@ class ResearchWorkflowTest {
                 compose.onAllNodesWithText("Compare the central panel").fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithText("Search notes").performTextInput("unmatched")
-            compose.onNodeWithText("No matching notes.").assertExists()
+            compose.onNodeWithText("No matching notes").assertExists()
             compose.onNodeWithText("Search notes").performTextClearance()
-            compose.onNodeWithText("Edit").performClick()
+            compose.onNodeWithText("Edit").performScrollTo().performClick()
             compose.onNodeWithText("Your note").performTextReplacement("Updated fire note")
             compose.onNodeWithText("Save note").performClick()
             compose.onNodeWithText("Updated fire note").assertExists()
@@ -55,4 +58,27 @@ class ResearchWorkflowTest {
             store.save(DictionaryNotebook())
         }
     }
+    @Test fun reportPreviewIncludesSavedNotesOnlyWhenSelected() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val account = UUID.randomUUID().toString()
+        val store = DictionaryNotebookStore(context, account)
+        val savedNote = "Check the crosshatching against the original image"
+        store.save(DictionaryNotebook(notes = mapOf("word-122" to ResearchNote(savedNote, "Object catalogue"))))
+        try {
+            val scan = TranslationRecord(
+                translationId = "research-report", userId = account, glyphScanRecord = true,
+                glyphCandidates = listOf(GlyphScanCandidate(twkmSign = 122, reading = "K'AK'", englishGloss = "fire", visualOverlap = .96)),
+            )
+            compose.setContent { MayaTranslateTheme { ReportPreview(listOf(scan), onClose = {}) } }
+            val includeNotes = compose.onNodeWithText("Include saved research notes")
+            includeNotes.performScrollTo().assertIsOff()
+            compose.onNodeWithText(savedNote).assertDoesNotExist()
+            includeNotes.performClick().assertIsOn()
+            compose.onNodeWithText(savedNote).assertExists()
+            compose.onNodeWithText("Object catalogue").assertExists()
+        } finally {
+            store.save(DictionaryNotebook())
+        }
+    }
+
 }

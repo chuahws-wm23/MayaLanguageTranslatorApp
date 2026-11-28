@@ -48,7 +48,6 @@ import androidx.compose.ui.unit.dp
 import com.chuahws.mayalanguageapp.domain.service.FeedbackValidator
 import com.chuahws.mayalanguageapp.presentation.components.AccentIcon
 import com.chuahws.mayalanguageapp.presentation.components.AppGradientBackground
-import com.chuahws.mayalanguageapp.presentation.theme.MayaOrange
 
 @Composable
 fun FeedbackScreen(
@@ -91,7 +90,7 @@ fun FeedbackScreen(
                         start = 18.dp,
                         top = 22.dp,
                         end = 18.dp,
-                        bottom = 112.dp,
+                        bottom = 28.dp,
                     )
                 ),
             verticalArrangement = Arrangement.spacedBy(18.dp),
@@ -102,7 +101,7 @@ fun FeedbackScreen(
             ) {
                 AccentIcon(
                     icon = Icons.Rounded.ChatBubble,
-                    color = MayaOrange,
+                    color = MaterialTheme.colorScheme.tertiary,
                 )
                 Column(
                     verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -113,7 +112,7 @@ fun FeedbackScreen(
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
-                        text = "A quick rating makes a difference.",
+                        text = "Rate your experience and tell us what needs improving.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -141,7 +140,7 @@ fun FeedbackScreen(
                         textAlign = TextAlign.Center,
                     )
                     Text(
-                        text = "Tap the stars to choose your rating",
+                        text = "Choose one to five stars.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -172,7 +171,7 @@ fun FeedbackScreen(
                                     },
                                     contentDescription = null,
                                     tint = if (value <= rating) {
-                                        MayaOrange
+                                        MaterialTheme.colorScheme.tertiary
                                     } else {
                                         MaterialTheme.colorScheme.outline
                                     },
@@ -211,7 +210,7 @@ fun FeedbackScreen(
                     )
                 }
                 Text(
-                    text = "Optional — you can send just your star rating.",
+                    text = "Optional. Tell us which screen or action you were using.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -327,15 +326,7 @@ fun FeedbackScreen(
                 }
             }
 
-            if (rating == 0) {
-                Text(
-                    text = "Choose a star rating to enable the button.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
+
         }
     }
 }

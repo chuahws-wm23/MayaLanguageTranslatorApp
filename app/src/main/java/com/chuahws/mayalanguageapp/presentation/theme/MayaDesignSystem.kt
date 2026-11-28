@@ -4,7 +4,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontWeight
+import com.chuahws.mayalanguageapp.R
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -27,14 +29,22 @@ object MayaSize {
 }
 
 val MayaShapes = Shapes(
-    extraSmall = RoundedCornerShape(10.dp),
-    small = RoundedCornerShape(14.dp),
-    medium = RoundedCornerShape(18.dp),
+    extraSmall = RoundedCornerShape(6.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),
     large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(22.dp),
+)
+
+private val InterfaceFont = FontFamily(
+    Font(R.font.source_sans_regular, FontWeight.Normal),
+    Font(R.font.source_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.source_sans_bold, FontWeight.Bold),
 )
 
 val MayaTypography = Typography(
+    displayLarge = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold, fontSize = 48.sp, lineHeight = 52.sp),
+    displayMedium = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold, fontSize = 40.sp, lineHeight = 46.sp),
     displaySmall = TextStyle(
         fontFamily = FontFamily.Serif,
         fontSize = 36.sp,
@@ -69,42 +79,50 @@ val MayaTypography = Typography(
         fontWeight = FontWeight.SemiBold,
     ),
     titleMedium = TextStyle(
+        fontFamily = InterfaceFont,
         fontSize = 18.sp,
         lineHeight = 24.sp,
         fontWeight = FontWeight.SemiBold,
     ),
     titleSmall = TextStyle(
+        fontFamily = InterfaceFont,
         fontSize = 14.sp,
         lineHeight = 20.sp,
         fontWeight = FontWeight.SemiBold,
     ),
     bodyLarge = TextStyle(
+        fontFamily = InterfaceFont,
         fontSize = 16.sp,
         lineHeight = 24.sp,
         fontWeight = FontWeight.Normal,
     ),
     bodyMedium = TextStyle(
+        fontFamily = InterfaceFont,
         fontSize = 15.sp,
         lineHeight = 23.sp,
         fontWeight = FontWeight.Normal,
     ),
     bodySmall = TextStyle(
+        fontFamily = InterfaceFont,
         fontSize = 13.sp,
         lineHeight = 20.sp,
         fontWeight = FontWeight.Normal,
     ),
     labelLarge = TextStyle(
+        fontFamily = InterfaceFont,
         fontSize = 14.sp,
         lineHeight = 20.sp,
         fontWeight = FontWeight.SemiBold,
     ),
     labelSmall = TextStyle(
+        fontFamily = InterfaceFont,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         fontWeight = FontWeight.Medium,
         letterSpacing = .2.sp,
     ),
     labelMedium = TextStyle(
+        fontFamily = InterfaceFont,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         fontWeight = FontWeight.SemiBold,

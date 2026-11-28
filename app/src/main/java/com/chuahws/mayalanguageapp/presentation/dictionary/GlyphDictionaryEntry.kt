@@ -118,7 +118,7 @@ internal fun ArchiveEntryDialog(
     compareLabel: String,
     onCompare: () -> Unit,
     onStudy: () -> Unit,
-    onNote: () -> Unit,
+    onNote: (Int) -> Unit,
     closeLabel: String,
     onDismiss: () -> Unit,
 ) {
@@ -190,7 +190,7 @@ internal fun ArchiveEntryDialog(
                             Spacer(Modifier.width(6.dp))
                             Text("Add to study set")
                         }
-                        OutlinedButton(onClick = onNote) {
+                        OutlinedButton(onClick = { onNote(index) }) {
                             Icon(Icons.Rounded.EditNote, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Write research note")

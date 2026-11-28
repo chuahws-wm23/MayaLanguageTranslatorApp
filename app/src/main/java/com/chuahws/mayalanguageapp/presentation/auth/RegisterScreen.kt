@@ -1,9 +1,9 @@
 package com.chuahws.mayalanguageapp.presentation.auth
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -53,7 +53,7 @@ fun RegisterScreen(
     AppGradientBackground {
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .widthIn(max = 460.dp).fillMaxWidth().fillMaxHeight()
                 .safeDrawingPadding()
                 .imePadding()
                 .verticalScroll(rememberScrollState())
@@ -67,156 +67,136 @@ fun RegisterScreen(
 
             Spacer(Modifier.height(22.dp))
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.extraLarge,
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                ),
-                elevation = CardDefaults.cardElevation(
-                    defaultElevation = 4.dp,
-                ),
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Text(
-                        text = "Set up your account",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-
-                    OutlinedTextField(
-                        value = state.displayName,
-                        onValueChange = onDisplayNameChanged,
-                        enabled = !state.loading,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = {
-                            Text("Display name")
-                        },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Rounded.Person,
-                                contentDescription = null,
-                            )
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            imeAction = ImeAction.Next,
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onNext = {
-                                focusManager.moveFocus(
-                                    FocusDirection.Down
-                                )
-                            },
-                        ),
-                    )
-
-                    OutlinedTextField(
-                        value = state.email,
-                        onValueChange = onEmailChanged,
-                        enabled = !state.loading,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = {
-                            Text("Email address")
-                        },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Rounded.Email,
-                                contentDescription = null,
-                            )
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Email,
-                            imeAction = ImeAction.Next,
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onNext = {
-                                focusManager.moveFocus(
-                                    FocusDirection.Down
-                                )
-                            },
-                        ),
-                    )
-
-                    PasswordField(
-                        value = state.password,
-                        onValueChange = onPasswordChanged,
-                        label = "Password",
-                        enabled = !state.loading,
-                        supportingText = "Use at least 6 characters",
+            AuthForm {
+                OutlinedTextField(
+                    value = state.displayName,
+                    onValueChange = onDisplayNameChanged,
+                    enabled = !state.loading,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = {
+                        Text("Display name")
+                    },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Rounded.Person,
+                            contentDescription = null,
+                        )
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
                         imeAction = ImeAction.Next,
-                        keyboardActions = KeyboardActions(
-                            onNext = {
-                                focusManager.moveFocus(
-                                    FocusDirection.Down
-                                )
-                            },
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    PasswordField(
-                        value = state.confirmPassword,
-                        onValueChange = onConfirmPasswordChanged,
-                        label = "Confirm password",
-                        enabled = !state.loading,
-                        imeAction = ImeAction.Done,
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                focusManager.clearFocus()
-                                onRegister()
-                            },
-                        ),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-
-                    state.message?.let {
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor =
-                                    MaterialTheme.colorScheme
-                                        .errorContainer,
-                            ),
-                        ) {
-                            Text(
-                                text = it,
-                                color =
-                                    MaterialTheme.colorScheme
-                                        .onErrorContainer,
-                                style =
-                                    MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(12.dp),
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = {
+                            focusManager.moveFocus(
+                                FocusDirection.Down
                             )
-                        }
-                    }
+                        },
+                    ),
+                )
 
-                    Button(
-                        onClick = {
+                OutlinedTextField(
+                    value = state.email,
+                    onValueChange = onEmailChanged,
+                    enabled = !state.loading,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = {
+                        Text("Email address")
+                    },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Rounded.Email,
+                            contentDescription = null,
+                        )
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Next,
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onNext = {
+                            focusManager.moveFocus(
+                                FocusDirection.Down
+                            )
+                        },
+                    ),
+                )
+
+                PasswordField(
+                    value = state.password,
+                    onValueChange = onPasswordChanged,
+                    label = "Password",
+                    enabled = !state.loading,
+                    supportingText = "Use at least 6 characters",
+                    imeAction = ImeAction.Next,
+                    keyboardActions = KeyboardActions(
+                        onNext = {
+                            focusManager.moveFocus(
+                                FocusDirection.Down
+                            )
+                        },
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                PasswordField(
+                    value = state.confirmPassword,
+                    onValueChange = onConfirmPasswordChanged,
+                    label = "Confirm password",
+                    enabled = !state.loading,
+                    imeAction = ImeAction.Done,
+                    keyboardActions = KeyboardActions(
+                        onDone = {
                             focusManager.clearFocus()
                             onRegister()
                         },
-                        enabled = !state.loading,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = MayaSize.buttonHeight),
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                state.message?.let {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor =
+                                MaterialTheme.colorScheme
+                                    .errorContainer,
+                        ),
                     ) {
-                        if (state.loading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.height(20.dp),
-                                strokeWidth = 2.dp,
-                                color =
-                                    MaterialTheme.colorScheme.onPrimary,
-                            )
-                        } else {
-                            Text(
-                                "Create account",
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
+                        Text(
+                            text = it,
+                            color =
+                                MaterialTheme.colorScheme
+                                    .onErrorContainer,
+                            style =
+                                MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(12.dp),
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = {
+                        focusManager.clearFocus()
+                        onRegister()
+                    },
+                    enabled = !state.loading,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = MayaSize.buttonHeight),
+                ) {
+                    if (state.loading) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.height(20.dp),
+                            strokeWidth = 2.dp,
+                            color =
+                                MaterialTheme.colorScheme.onPrimary,
+                        )
+                    } else {
+                        Text(
+                            "Create account",
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                 }
             }

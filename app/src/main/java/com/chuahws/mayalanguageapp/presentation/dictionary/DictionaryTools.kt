@@ -3,7 +3,11 @@ package com.chuahws.mayalanguageapp.presentation.dictionary
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -11,6 +15,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalUriHandler
+import com.chuahws.mayalanguageapp.presentation.components.ClearSearchButton
+import com.chuahws.mayalanguageapp.presentation.components.EmptyStatePanel
 
 internal const val CATALOGUE_URL = "https://classicmayan.org/portal/signcatalog"
 
@@ -50,6 +58,7 @@ internal fun DictionaryToolDialog(
 
 @Composable
 internal fun CompareEntries(first: ArchiveEntry, second: ArchiveEntry, onClose: () -> Unit) {
+    val uri = LocalUriHandler.current
     DictionaryToolDialog("Compare glyphs", onClose) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             listOf(first, second).forEach { entry ->
@@ -60,6 +69,9 @@ internal fun CompareEntries(first: ArchiveEntry, second: ArchiveEntry, onClose: 
                         Text(entry.reading(), style = MaterialTheme.typography.titleMedium)
                         Text(entry.meaning())
                         Text(entry.caption(drawing), style = MaterialTheme.typography.labelMedium)
+                        TextButton(onClick = { uri.openUri(entry.drawingSource(drawing)?.sourceUrl ?: CATALOGUE_URL) }) {
+                            Text("Source")
+                        }
                         if (entry.count > 1) {
                             TextButton(onClick = { drawing = (drawing + 1) % entry.count }) {
                                 Text("Another drawing")
@@ -79,17 +91,35 @@ internal fun ResearchNoteEditor(
     onSave: (ResearchNote) -> Unit,
     onClose: () -> Unit,
 ) {
-    var note by remember(entry.key) { mutableStateOf(initial.text) }
-    var source by remember(entry.key) { mutableStateOf(initial.source) }
-    DictionaryToolDialog("Research note", onClose) {
-        Text(entry.reading())
-        OutlinedTextField(note, { note = it }, label = { Text("Your note") },
-            minLines = 3, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(source, { source = it }, label = { Text("Source link or citation") },
-            modifier = Modifier.fillMaxWidth())
-        Button(onClick = { onSave(ResearchNote(note.trim(), source.trim())) }) { Text("Save note") }
-        if (initial.text.isNotBlank() || initial.source.isNotBlank()) {
-            TextButton(onClick = { onSave(ResearchNote()) }) { Text("Delete note") }
+    var note by androidx.compose.runtime.saveable.rememberSaveable(entry.key) { mutableStateOf(initial.text) }
+    var source by androidx.compose.runtime.saveable.rememberSaveable(entry.key) { mutableStateOf(initial.source) }
+    var confirmDelete by androidx.compose.runtime.saveable.rememberSaveable(entry.key) { mutableStateOf(false) }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete this note?") },
+            text = { Text("The note and its citation will be removed from your notebook.") },
+            confirmButton = { TextButton(onClick = { onSave(ResearchNote()) }) { Text("Delete note") } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Keep note") } },
+        )
+    } else {
+        DictionaryToolDialog("Research note", onClose, confirm = {
+            Button(
+                onClick = { onSave(ResearchNote(note.trim(), source.trim())) },
+                enabled = note.isNotBlank() || source.isNotBlank(),
+            ) { Text("Save note") }
+        }) {
+            Text(entry.reading(), style = MaterialTheme.typography.titleMedium)
+            OutlinedTextField(
+                note, { note = it }, label = { Text("Your note") },
+                supportingText = { Text("What do you notice or want to verify?") },
+                minLines = 3, modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(source, { source = it }, label = { Text("Source link or citation") },
+                modifier = Modifier.fillMaxWidth())
+            if (initial.text.isNotBlank() || initial.source.isNotBlank()) {
+                TextButton(onClick = { confirmDelete = true }) { Text("Delete note") }
+            }
         }
     }
 }
@@ -116,6 +146,8 @@ internal fun ResearchNotesContent(
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(query, { query = it }, label = { Text("Search notes") },
+            leadingIcon = { Icon(Icons.Rounded.Search, null) },
+            trailingIcon = { ClearSearchButton(query) { query = "" } },
             singleLine = true, modifier = Modifier.fillMaxWidth())
         val matches = notes.mapNotNull { (key, note) ->
             val entry = entries[key] ?: return@mapNotNull null
@@ -124,19 +156,38 @@ internal fun ResearchNotesContent(
             }
             entry to note
         }
-        if (matches.isEmpty()) Text(if (notes.isEmpty()) "Add a note from a dictionary entry." else "No matching notes.")
+        if (matches.isEmpty()) {
+            EmptyStatePanel(
+                Icons.Rounded.EditNote,
+                if (notes.isEmpty()) "No notes yet" else "No matching notes",
+                if (notes.isEmpty()) "Open a dictionary entry and choose Write research note." else "Search for a reading, note, or source.",
+                actionLabel = "Clear search", onAction = if (query.isNotBlank()) ({ query = "" }) else null,
+            )
+        }
         matches.forEach { (entry, note) ->
-            Text(entry.reading(), style = MaterialTheme.typography.titleMedium)
-            if (note.text.isNotBlank()) Text(note.text)
-            if (note.source.isNotBlank()) Text(note.source, style = MaterialTheme.typography.bodySmall)
-            Row {
-                TextButton(onClick = { onEdit(entry) }) { Text("Edit") }
-                TextButton(onClick = {
-                    copyDictionaryText(context, "Research note", listOf(entry.reading(), entry.caption(0), note.text, note.source)
-                        .filter { it.isNotBlank() }.joinToString("\n"))
-                }) { Text("Copy note") }
+            OutlinedCard(
+                Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.width(58.dp)) { ArchiveDrawing(entry, 0, 54, artworkPadding = 4) }
+                        Column(Modifier.weight(1f)) {
+                            Text(entry.reading(), style = MaterialTheme.typography.titleMedium)
+                            Text(entry.meaning(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    if (note.text.isNotBlank()) Text(note.text)
+                    if (note.source.isNotBlank()) Text(note.source, style = MaterialTheme.typography.bodySmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { onEdit(entry) }) { Text("Edit") }
+                        TextButton(onClick = {
+                            copyDictionaryText(context, "Research note", listOf(entry.reading(), entry.caption(0), note.text, note.source)
+                                .filter { it.isNotBlank() }.joinToString("\n"))
+                        }) { Text("Copy note") }
+                    }
+                }
             }
-            HorizontalDivider()
         }
     }
 }
