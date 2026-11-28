@@ -51,6 +51,7 @@ internal fun GlyphReferenceResults(matches: List<GlyphEnglishMatch>, photoHints:
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("No match found", style = MaterialTheme.typography.titleLarge)
                         val reason = when (decision) {
+                            GlyphReferenceDecision.CATALOGUE_CONFLICT -> "The catalogue uses this drawing for more than one sign."
                             GlyphReferenceDecision.AMBIGUOUS -> "Several references look too similar to suggest one reliably."
                             GlyphReferenceDecision.STROKES_DIFFER -> "The outline and strokes differ from the nearest drawing."
                             GlyphReferenceDecision.SYLLABLE_REFERENCE -> "A syllable drawing is closer. Browse Syllables in the dictionary."

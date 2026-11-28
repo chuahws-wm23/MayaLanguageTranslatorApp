@@ -7,6 +7,7 @@ explicitly CC BY 4.0 standardized drawings. These are CATALOGUE meanings;
 visual matching requires separate testing on truly novel photographs.
 """
 from __future__ import annotations
+import base64
 from collections import defaultdict
 import hashlib
 import json
@@ -69,7 +70,7 @@ def supplemental_drawings(rows):
         raw = (artwork / art["file"]).read_bytes()
         sha = hashlib.sha256(raw).hexdigest()
         assert sha == art["sha256"] and sha not in used_hashes
-        assert art["license"] in {"CC BY 4.0", "CC BY-SA 4.0"}
+        assert art["license"] in {"CC BY 4.0", "CC BY-SA 4.0", "Public domain"}
         bits = canonical_bytes(raw)
         assert bits and len(bits) == IMAGE_BYTES
         drawing_source = {key: art[key] for key in ("creator", "license", "source_url", "adaptation")}
@@ -142,10 +143,22 @@ def run():
             })
     # Identical published drawing reused under different proposed meanings
     # is ambiguous and cannot be assigned one label by the photo search.
-    by_hash=defaultdict(set)
-    for row in rows:by_hash[row["sha"]].add((row["sign"],row["english"]))
-    collisions={sha for sha,identities in by_hash.items() if len(identities)>1}
-    rows=[r for r in rows if r["sha"] not in collisions]
+    by_hash = defaultdict(list)
+    for row in rows:
+        by_hash[row["sha"]].append(row)
+    conflicts = {
+        sha: group for sha, group in by_hash.items()
+        if len({(row["sign"], row["english"]) for row in group}) > 1
+    }
+    ambiguous_drawings = [
+        {
+            "source_sha256": sha,
+            "graphs": sorted(row["graph"] for row in group),
+            "bitplane": base64.b64encode(group[0]["bits"]).decode("ascii"),
+        }
+        for sha, group in sorted(conflicts.items())
+    ]
+    rows = [row for row in rows if row["sha"] not in conflicts]
     # One more per-sign minimum check after dropping cross-label collisions.
     counts=defaultdict(int)
     for row in rows:counts[row["sign"]]+=1
@@ -177,6 +190,7 @@ def run():
         "source_confidence_scale":"1 most established; 8 most speculative",
         "english_reading_status":"Proposed catalogue gloss, contextual; not photo recognition confidence",
         "real_photo_accuracy_measured":False,
+        "ambiguous_drawings": ambiguous_drawings,
         "entries":meta,
     }
     (OUT/"maya_twkm_logogram_index.json").write_text(

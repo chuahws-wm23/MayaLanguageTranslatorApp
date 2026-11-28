@@ -3,6 +3,7 @@ package com.chuahws.mayalanguageapp.integration.glyph
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.util.Base64
 import org.json.JSONObject
 
 /**
@@ -16,6 +17,7 @@ import org.json.JSONObject
 internal class GlyphEnglishMeaningCatalogue private constructor(
     val references: List<GlyphEnglishReference>,
     private val bits: ByteArray,
+    private val ambiguousDrawings: List<ByteArray>,
     private val embeddings: () -> GlyphEmbeddingIndex,
 ) {
     companion object {
@@ -67,7 +69,14 @@ internal class GlyphEnglishMeaningCatalogue private constructor(
             }
             require(references.map { it.twkmSign }.toSet().size==
                 index.getInt("meaning_sign_count"))
-            return GlyphEnglishMeaningCatalogue(references,imageBits) { GlyphEmbeddingIndex.fromAssets(context) }
+            val conflicts = index.optJSONArray("ambiguous_drawings")
+            val ambiguousDrawings = List(conflicts?.length() ?: 0) { row ->
+                Base64.decode(requireNotNull(conflicts).getJSONObject(row).getString("bitplane"), Base64.NO_WRAP)
+                    .also { require(it.size == REF_BYTES) }
+            }
+            return GlyphEnglishMeaningCatalogue(references, imageBits, ambiguousDrawings) {
+                GlyphEmbeddingIndex.fromAssets(context)
+            }
         }
 
         /**
@@ -113,7 +122,7 @@ internal class GlyphEnglishMeaningCatalogue private constructor(
                     syllableConflict = phonograms.hasIdenticalDrawingForDifferentSign(query, reference.twkmSign),
                 )
             }.toList()
-        return exact.ifEmpty { searchRanked(query, phonograms, 5, identical) }
+        return checkCatalogueConflict(query, exact.ifEmpty { searchRanked(query, phonograms, 5, identical) })
     }
 
     fun search(
@@ -123,7 +132,17 @@ internal class GlyphEnglishMeaningCatalogue private constructor(
     ): List<GlyphEnglishMatch> {
         require(top in 1..10)
         val query = phonograms.canonicalBitplane(singleSignCrop) ?: return emptyList()
-        return searchRanked(query, phonograms, top, identicalRows(query))
+        return checkCatalogueConflict(query, searchRanked(query, phonograms, top, identicalRows(query)))
+    }
+
+    private fun checkCatalogueConflict(query: ByteArray, matches: List<GlyphEnglishMatch>): List<GlyphEnglishMatch> {
+        val best = matches.firstOrNull() ?: return matches
+        // Allow small normalization differences for the same published drawing.
+        val sharedDrawing = ambiguousDrawings.any { reference ->
+            overlap(query, reference) >= .95f && GlyphStrokeAgreement.compare(query, reference, 0) >= .99f
+        }
+        if (!sharedDrawing) return matches
+        return listOf(best.copy(catalogueConflict = true)) + matches.drop(1)
     }
 
     private fun searchRanked(
@@ -194,4 +213,5 @@ internal data class GlyphEnglishMatch(
     val strokeAgreement: Float? = null,
     val selectedByStrokes: Boolean = false,
     val syllableConflict: Boolean = false,
+    val catalogueConflict: Boolean = false,
 )

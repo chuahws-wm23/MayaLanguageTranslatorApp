@@ -6,10 +6,10 @@
   "score": "L2-normalized feature cosine, not confidence",
   "galleries": {
     "logogram": {
-      "count": 369,
-      "index_sha256": "aa1b585f2036f298a03340f430d71a21b45311b425542970543fd437a20558a9",
-      "artwork_sha256": "3b7a8ac5c4177a7a6436db1d962be5ceca8e9729b2783db8d9cd9a5b466609fd",
-      "vectors_sha256": "224846e786a3607246e3f2e87e5683ec9b3b2479285795acc711b8553164b4fa"
+      "count": 373,
+      "index_sha256": "38b955bcea5811e7671b6cf3d4e0fb38f7b86fb06a01391b62ab6d01757a6e6d",
+      "artwork_sha256": "1f0f3faadcb909b31825af5ab9a14c4503a15b22d2ff3ead87cc9bb92a2d72b5",
+      "vectors_sha256": "97129434dd0916b78cb0fd7a0a7f569ba56e3a01f0cef6d878497739361e1cd8"
     },
     "phonogram": {
       "count": 382,

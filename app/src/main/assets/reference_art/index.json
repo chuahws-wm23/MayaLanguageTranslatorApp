@@ -709,6 +709,17 @@
       "adaptation": "Cropped to remove the caption.",
       "supplemental_sign": 122
     },
+    "122-kerr-955": {
+      "file": "0d7abfabf3191e0c9adb32ce3b076fe03d0d568e37d4123868fd8bdf6f18b878.png",
+      "sha256": "0d7abfabf3191e0c9adb32ce3b076fe03d0d568e37d4123868fd8bdf6f18b878",
+      "width": 73,
+      "height": 122,
+      "creator": "Sergei Vepretskii",
+      "license": "CC BY 4.0",
+      "source_url": "https://classicmayan.org/portal/doc/3",
+      "adaptation": "Isolated the fire sign in Research Note 22, figure 4b (vase K0955). The drawing was made after a photograph by Justin Kerr.",
+      "supplemental_sign": 122
+    },
     "122-la-amelia": {
       "file": "6e0a6d656b38b5333452964d6a527793afa02bc14a75be1f4aff687dd24a650b.png",
       "sha256": "6e0a6d656b38b5333452964d6a527793afa02bc14a75be1f4aff687dd24a650b",
@@ -1728,6 +1739,28 @@
       "license": "CC BY 4.0",
       "source_url": "https://classicmayan.org/portal/sc/client/data/images/graphs/3w4rz.0.jpg"
     },
+    "168-dresden-53": {
+      "file": "a1852976462fa491bf4e3a9b772471851ca72dae2e8f037cf0a1fe08d931a65f.png",
+      "sha256": "a1852976462fa491bf4e3a9b772471851ca72dae2e8f037cf0a1fe08d931a65f",
+      "width": 255,
+      "height": 138,
+      "creator": "Sergei Vepretskii",
+      "license": "CC BY 4.0",
+      "source_url": "https://classicmayan.org/portal/doc/3",
+      "adaptation": "Isolated the upper AJAW sign in Research Note 22, figure 2e (Dresden Codex, page 53).",
+      "supplemental_sign": 168
+    },
+    "168-palenque-g9": {
+      "file": "b01a25d96b0d588ff79569c0d916744e2b99339e7617c74b528e4978da3cc66b.png",
+      "sha256": "b01a25d96b0d588ff79569c0d916744e2b99339e7617c74b528e4978da3cc66b",
+      "width": 244,
+      "height": 107,
+      "creator": "Sergei Vepretskii",
+      "license": "CC BY 4.0",
+      "source_url": "https://classicmayan.org/portal/doc/3",
+      "adaptation": "Isolated the upper AJAW sign in Research Note 22, figure 2a (Palenque, Temple of the Inscriptions, central tablet, G9).",
+      "supplemental_sign": 168
+    },
     "1686bh": {
       "file": "2aea752e1221d455e34a04aec4c1146e7a7a69bc56b0119a8c804f0b24195624.jpg",
       "sha256": "2aea752e1221d455e34a04aec4c1146e7a7a69bc56b0119a8c804f0b24195624",
@@ -1835,6 +1868,17 @@
       "creator": "Christian Prager",
       "license": "CC BY 4.0",
       "source_url": "https://classicmayan.org/portal/sc/client/data/images/graphs/3w535.0.jpg"
+    },
+    "1697-morley-head": {
+      "file": "137730a3ddc87bbd5cfdcc148b92350babf20de38c8fb8482018c03154fab67f.png",
+      "sha256": "137730a3ddc87bbd5cfdcc148b92350babf20de38c8fb8482018c03154fab67f",
+      "width": 204,
+      "height": 218,
+      "creator": "Sylvanus G. Morley",
+      "license": "Public domain",
+      "source_url": "https://en.wikisource.org/wiki/An_Introduction_to_the_Study_of_the_Maya_Hieroglyphs/Chapter_3",
+      "adaptation": "Cropped the head form of the k\u2019in day sign from An Introduction to the Study of the Maya Hieroglyphs (1915), figure 34h.",
+      "supplemental_sign": 1697
     },
     "1697fc": {
       "file": "ddbadee77a387026af565ed2847567898f44cbaffaef336afdd8068120faaced.jpg",

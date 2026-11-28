@@ -21,7 +21,7 @@ internal object GlyphReferenceArtwork {
             val rows=root.getJSONObject("entries")
             val result=rows.keys().asSequence().associateWith { graph ->
                 val row=rows.getJSONObject(graph)
-                require(row.getString("license") in setOf("CC BY 4.0", "CC BY-SA 4.0"))
+                require(row.getString("license") in setOf("CC BY 4.0", "CC BY-SA 4.0", "Public domain"))
                 val file=row.getString("file")
                 require(file.matches(Regex("[a-f0-9]{64}\\.(jpg|png|webp)")))
                 val w=row.getInt("width");val h=row.getInt("height")

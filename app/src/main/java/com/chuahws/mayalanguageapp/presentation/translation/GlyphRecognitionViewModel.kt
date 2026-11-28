@@ -538,7 +538,8 @@ internal class GlyphRecognitionViewModel(
         val original = words.search(image, sounds, 5)
         val hints = com.chuahws.mayalanguageapp.integration.glyph.GlyphImageQuality.hints(image)
         val decision = original.referenceDecision()
-        if (decision == GlyphReferenceDecision.SHOW_REFERENCE || decision == GlyphReferenceDecision.SYLLABLE_REFERENCE) {
+        if (decision in setOf(GlyphReferenceDecision.SHOW_REFERENCE, GlyphReferenceDecision.SYLLABLE_REFERENCE,
+                GlyphReferenceDecision.CATALOGUE_CONFLICT)) {
             return Triple(original, hints, null)
         }
         val crop = GlyphCaptionCrop.find(image) ?: return Triple(original, hints, null)

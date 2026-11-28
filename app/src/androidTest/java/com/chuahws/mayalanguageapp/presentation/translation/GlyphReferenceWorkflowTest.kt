@@ -1069,7 +1069,7 @@ class GlyphReferenceWorkflowTest {
         assertEquals(242,bitmap.height)
         val catalogue = requireNotNull(GlyphEnglishMeaningCatalogue.fromAssetsOrNull(context))
         val fireDrawings = catalogue.references.filter { it.twkmSign == 122 && it.drawingSource != null }
-        assertEquals(setOf("122-gallet", "122-la-amelia", "122-crosshatched-study"),
+        assertEquals(setOf("122-gallet", "122-la-amelia", "122-crosshatched-study", "122-kerr-955"),
             fireDrawings.map { it.graph }.toSet())
         val study = fireDrawings.single { it.graph == "122-crosshatched-study" }
         assertTrue(requireNotNull(study.drawingSource).adaptation.startsWith("Digital study adaptation"))
@@ -1077,6 +1077,57 @@ class GlyphReferenceWorkflowTest {
             assertEquals("fire", drawing.english)
             assertTrue(requireNotNull(drawing.drawingSource).sourceUrl.startsWith("https://"))
             assertTrue(requireNotNull(GlyphReferenceArtwork.load(context, drawing.graph)).width > 64)
+        }
+    }
+
+    @Test fun supplementalDrawingsAreIndexedWithTheirOwnAttribution() {
+        val words = requireNotNull(GlyphEnglishMeaningCatalogue.fromAssetsOrNull(context))
+        val sounds = requireNotNull(GlyphVisualCatalogue.fromAssetsOrNull(context))
+        val expected = mapOf(
+            "122-kerr-955" to 122,
+            "168-palenque-g9" to 168,
+            "168-dresden-53" to 168,
+            "1697-morley-head" to 1697,
+        )
+        for ((graph, sign) in expected) {
+            val reference = words.references.single { it.graph == graph }
+            assertEquals(sign, reference.twkmSign)
+            val source = requireNotNull(reference.drawingSource)
+            assertEquals(if (sign == 1697) "Public domain" else "CC BY 4.0", source.license)
+            assertTrue(source.sourceUrl.startsWith("https://"))
+            assertTrue(source.adaptation.isNotBlank())
+            assertNotNull("Missing artwork for $graph", GlyphReferenceArtwork.load(context, graph))
+            val drawing = words.imageFor(reference)
+            try {
+                val selected = words.searchForScan(drawing, sounds).displayableReference()
+                assertEquals(graph, selected?.reference?.graph)
+                assertTrue(selected?.identicalNormalizedDrawing == true)
+            } finally {
+                drawing.recycle()
+            }
+        }
+    }
+
+    @Test fun sharedCatalogueDrawingDoesNotGetAnUnrelatedReading() {
+        val words = requireNotNull(GlyphEnglishMeaningCatalogue.fromAssetsOrNull(context))
+        val sounds = requireNotNull(GlyphVisualCatalogue.fromAssetsOrNull(context))
+        val source = InstrumentationRegistry.getInstrumentation().context.assets
+            .open("reference_test/twkm-544st-184vc.jpg").use {
+                requireNotNull(android.graphics.BitmapFactory.decodeStream(it))
+            }
+        try {
+            val bounds = requireNotNull(GlyphArtworkBounds.find(source))
+            val (x, y, width, height) = bounds.pixels(source.width, source.height)
+            val drawing = Bitmap.createBitmap(source, x, y, width, height)
+            try {
+                val matches = words.searchForScan(drawing, sounds)
+                assertEquals(GlyphReferenceDecision.CATALOGUE_CONFLICT, matches.referenceDecision())
+                assertNull(matches.displayableReference())
+            } finally {
+                if (drawing !== source) drawing.recycle()
+            }
+        } finally {
+            source.recycle()
         }
     }
 
