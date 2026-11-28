@@ -170,13 +170,13 @@ fun HistoryScreen(
                     Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Surface(shape = RoundedCornerShape(14.dp)) {
-                            GlyphScanThumbnail(scan.glyphImageBase64, side = 100.dp)
+                            GlyphScanThumbnail(scan.glyphImageBase64, side = 72.dp)
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                             Text(if (scan.glyphRegionCount > 1) "${scan.glyphRegionCount} scanned regions" else "Glyph scan",
                                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                             Text(best?.englishGloss ?: "No match found",
-                                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                             best?.let { Text("${it.reading} · TWKM #${it.twkmSign}",
                                 style = MaterialTheme.typography.bodyMedium) }
                             Text(if (best != null && scan.glyphRegionCount > 1) "First candidate · tap for all saved results"

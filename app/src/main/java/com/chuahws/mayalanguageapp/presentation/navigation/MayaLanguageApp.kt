@@ -65,6 +65,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
@@ -661,6 +662,7 @@ private fun MainShell(
                                 else -> page
                             }
                             val colors = MaterialTheme.colorScheme
+                            val narrow = LocalConfiguration.current.screenWidthDp < 340
                             BottomItem.entries.forEach { item ->
                                 NavigationBarItem(
                                     modifier = Modifier.testTag("main-tab-${item.label}"),
@@ -668,7 +670,8 @@ private fun MainShell(
                                     onClick = { if (page != item.page) goTo(item.page) },
                                     icon = { Icon(item.icon, item.label) },
                                     label = {
-                                        Text(item.label, style = MaterialTheme.typography.labelMedium,
+                                        val label = if (narrow && item == BottomItem.DICTIONARY) "Browse" else item.label
+                                        Text(label, style = MaterialTheme.typography.labelMedium,
                                             fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     },
                                     colors = NavigationBarItemDefaults.colors(

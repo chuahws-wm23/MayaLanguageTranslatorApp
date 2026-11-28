@@ -15,13 +15,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
 import com.chuahws.mayalanguageapp.domain.model.UsageAnalytics
 import com.chuahws.mayalanguageapp.domain.service.GlyphDisplayPolicy
 import com.chuahws.mayalanguageapp.presentation.components.AppGradientBackground
 import com.chuahws.mayalanguageapp.presentation.components.GlyphScanThumbnail
-import com.chuahws.mayalanguageapp.presentation.components.AccentIcon
 import com.chuahws.mayalanguageapp.presentation.components.EmptyStatePanel
 import com.chuahws.mayalanguageapp.presentation.components.SectionLabel
 
@@ -56,26 +56,40 @@ internal fun ReportsScreen(
         ReportPreview(selected, activity = activity.takeIf { activityMode }, activityDays = days.takeIf { activityMode }.orEmpty()) { preview = false }
     }
     AppGradientBackground {
-        Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.fillMaxSize()) {
             val colors = MaterialTheme.colorScheme
-            Surface(
-                color = colors.tertiaryContainer, contentColor = colors.onTertiaryContainer,
-                shape = MaterialTheme.shapes.large,
+            LazyColumn(
+                Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    AccentIcon(Icons.Rounded.Description, colors.onTertiaryContainer)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("Research reports", style = MaterialTheme.typography.headlineSmall)
-                        Text("Choose what to include, then preview your PDF.", style = MaterialTheme.typography.bodyMedium)
+                item {
+                    Surface(
+                        color = colors.tertiaryContainer, contentColor = colors.onTertiaryContainer,
+                        shape = MaterialTheme.shapes.large,
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(Icons.Rounded.Description, null, Modifier.size(24.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text("Research reports", style = MaterialTheme.typography.titleLarge)
+                                Text("Select scans or summarise your activity.", style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
                     }
                 }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(!activityMode, { activityMode = false; onModeChanged(false) }, { Text("Scan history") })
-                FilterChip(activityMode, { activityMode = true; onModeChanged(true) }, { Text("Overall activity") })
-            }
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(!activityMode, {
+                            activityMode = false
+                            onModeChanged(false)
+                        }, { Text("Scan history", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                        FilterChip(activityMode, {
+                            activityMode = true
+                            onModeChanged(true)
+                        }, { Text("Overall activity", style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+                    }
+                }
                 if (activityMode) {
                     item {
                         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -129,14 +143,22 @@ internal fun ReportsScreen(
             }
             if (activityMode || scans.isNotEmpty()) {
                 HorizontalDivider()
-                if (!activityMode && selected.isEmpty()) Text("Select at least one scan to preview.",
-                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                Button(onClick = { preview = true }, enabled = if (activityMode) !loading else selected.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    shape = MaterialTheme.shapes.small) {
-                    Text(if (activityMode) "Preview activity PDF" else "Preview PDF · ${selected.size} selected")
-                    Spacer(Modifier.width(8.dp))
-                    Icon(Icons.Rounded.ArrowForward, null, Modifier.size(18.dp))
+                Surface(color = colors.surface) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (!activityMode && selected.isEmpty()) Text("Select at least one scan to preview.",
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        Button(
+                            onClick = { preview = true },
+                            enabled = if (activityMode) !loading else selected.isNotEmpty(),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            shape = MaterialTheme.shapes.small,
+                        ) {
+                            Text(if (activityMode) "Preview activity PDF" else "Preview PDF · ${selected.size} selected")
+                            Spacer(Modifier.width(8.dp))
+                            Icon(Icons.Rounded.ArrowForward, null, Modifier.size(18.dp))
+                        }
+                    }
                 }
             }
         }
