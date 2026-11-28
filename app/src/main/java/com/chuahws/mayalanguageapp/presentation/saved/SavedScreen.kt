@@ -48,7 +48,6 @@ import com.chuahws.mayalanguageapp.domain.model.SavedVocabularyItem
 import com.chuahws.mayalanguageapp.presentation.components.AppGradientBackground
 import com.chuahws.mayalanguageapp.presentation.components.SoftBadge
 import com.chuahws.mayalanguageapp.presentation.components.EmptyStatePanel
-import com.chuahws.mayalanguageapp.presentation.components.ScreenIntro
 import com.chuahws.mayalanguageapp.presentation.components.SpeakButton
 import com.chuahws.mayalanguageapp.presentation.components.ListPaginationControls
 import com.chuahws.mayalanguageapp.presentation.components.TranslationDetailsDialog
@@ -213,8 +212,6 @@ fun SavedScreen(
         Column(
             modifier = Modifier.fillMaxSize(),
         ) {
-            ScreenIntro("Your favourites", "Keep glyph scans and words you want to revisit.",
-                Modifier.padding(start = 18.dp, top = 16.dp, end = 18.dp))
             OutlinedTextField(
                 value = query,
                 onValueChange = {
@@ -229,7 +226,7 @@ fun SavedScreen(
                         end = 18.dp,
                     ),
                 label = {
-                    Text("Search favourite glyphs or words")
+                    Text("Search favourites")
                 },
                 singleLine = true,
                 leadingIcon = {

@@ -174,18 +174,25 @@ internal fun GlyphPhotoScreen(
                     }
                     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                         OutlinedButton(onClick={gallery.launch("image/*")},enabled=!state.busy,
-                            contentPadding=PaddingValues(horizontal=12.dp,vertical=12.dp),
-                            modifier=Modifier.weight(1f).fillMaxHeight().heightIn(min=52.dp)) {
-                            Icon(Icons.Rounded.PhotoLibrary,contentDescription=null,modifier=Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp));Text(if(state.bitmap==null)"Gallery" else "Change")
+                            contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp),
+                        ) {
+                            Icon(Icons.Rounded.PhotoLibrary, null, Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (state.bitmap == null) "Gallery" else "Change", maxLines = 1)
                         }
                         OutlinedButton(onClick={
                             if(ContextCompat.checkSelfPermission(context,Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED)
                                 showCamera=true else permission.launch(Manifest.permission.CAMERA)
-                        },enabled=hasCamera && !state.busy,contentPadding=PaddingValues(horizontal=12.dp,vertical=12.dp),
-                            modifier=Modifier.weight(1f).fillMaxHeight().heightIn(min=52.dp)) {
-                            Icon(Icons.Rounded.CameraAlt,contentDescription=null,modifier=Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp));Text("Camera")
+                        }, enabled = hasCamera && !state.busy,
+                            contentPadding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp),
+                        ) {
+                            Icon(Icons.Rounded.CameraAlt, null, Modifier.size(17.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Camera", maxLines = 1)
                         }
                     }
                     if(state.bitmap!=null) {

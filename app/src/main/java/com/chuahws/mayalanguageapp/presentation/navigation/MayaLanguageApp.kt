@@ -69,6 +69,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
@@ -665,7 +667,10 @@ private fun MainShell(
                                     selected = activeTab == item.page,
                                     onClick = { if (page != item.page) goTo(item.page) },
                                     icon = { Icon(item.icon, item.label) },
-                                    label = { Text(item.label, style = MaterialTheme.typography.labelMedium) },
+                                    label = {
+                                        Text(item.label, style = MaterialTheme.typography.labelMedium,
+                                            fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    },
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = colors.primary,
                                         selectedTextColor = colors.primary,

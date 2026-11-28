@@ -286,7 +286,6 @@ class AppDataViewModel(
                                     .distinctBy { it.translationId }
                                     .sortedByDescending { it.createdAtMillis }
                                     .take(100),
-                                message = "Glyph scan added to History. You can favourite it.",
                             )
                         }
                         onRecorded(record)

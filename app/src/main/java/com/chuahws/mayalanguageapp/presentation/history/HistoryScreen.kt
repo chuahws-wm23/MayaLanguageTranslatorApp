@@ -33,7 +33,6 @@ import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
 import com.chuahws.mayalanguageapp.presentation.components.AppGradientBackground
 import com.chuahws.mayalanguageapp.presentation.components.GlyphScanThumbnail
 import com.chuahws.mayalanguageapp.presentation.components.EmptyStatePanel
-import com.chuahws.mayalanguageapp.presentation.components.ScreenIntro
 import com.chuahws.mayalanguageapp.presentation.components.GlyphScanDetailsDialog
 import java.text.DateFormat
 import java.util.Date
@@ -115,17 +114,14 @@ fun HistoryScreen(
     }
     AppGradientBackground {
         LazyColumn(
-            modifier = Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(20.dp),
+            modifier = Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item {
-                ScreenIntro("Scan history", "Review saved images, revisit catalogue entries, or prepare a report.")
-                if (onOpenReports != null && scans.isNotEmpty()) {
-                    OutlinedButton(onClick = onOpenReports, modifier = Modifier.padding(top = 10.dp)) {
-                        Icon(Icons.Rounded.Description, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Create a report")
-                    }
+            if (onOpenReports != null && scans.isNotEmpty()) item {
+                OutlinedButton(onClick = onOpenReports, shape = MaterialTheme.shapes.small) {
+                    Icon(Icons.Rounded.Description, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Create a report")
                 }
             }
             stickyHeader {
@@ -137,7 +133,9 @@ fun HistoryScreen(
                         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
                         leadingIcon = { Icon(Icons.Rounded.Search, null) },
                         trailingIcon = { ClearSearchButton(query) { query = "" } },
-                        label = { Text("Search meaning, reading or sign number") },
+                        label = { Text("Search scans") },
+                        placeholder = { Text("Reading, meaning or ID", maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) },
                         shape = MaterialTheme.shapes.large)
                     if (scans.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(!reviewOnly, { reviewOnly = false }, { Text("All scans") })
