@@ -96,7 +96,7 @@ class UserJourneyTest {
             field("Password").performTextReplacement("GlyphTest123!")
             button("Sign in").performScrollTo().performClick()
             compose.waitUntil(10_000) { app.uiState.value.profile?.displayName=="Journey explorer" && !app.uiState.value.loading }
-            button("Scan a glyph").assertExists()
+            button("Scan a glyph").assertIsDisplayed()
             shot("home")
             tab("Scan").performClick()
             button("Gallery").performScrollTo().performClick()

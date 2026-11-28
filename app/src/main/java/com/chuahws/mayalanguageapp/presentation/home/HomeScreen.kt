@@ -124,18 +124,28 @@ private fun ScanHero(onClick: () -> Unit) {
     val paper = Color(0xFFF6F1DF)
     val jade = Color(0xFFB7D8C4)
     Surface(Modifier.fillMaxWidth(), color = field, shape = MaterialTheme.shapes.extraLarge) {
-        Box {
+        BoxWithConstraints {
+            val compact = maxWidth < 300.dp
             Image(
                 painterResource(R.drawable.obsidian_ajaw_art), contentDescription = null,
                 modifier = Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = 12.dp).size(152.dp),
                 alpha = .23f, colorFilter = ColorFilter.tint(jade),
             )
-            Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                Modifier.fillMaxWidth().padding(if (compact) 16.dp else 22.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
+            ) {
                 Box(Modifier.width(35.dp).height(3.dp).background(Color(0xFFDBB17C)))
-                Text("Explore\nMaya glyphs", Modifier.semantics { heading() }, color = paper,
-                    style = MaterialTheme.typography.displaySmall)
-                Text("Compare a photo with a catalogue of Classic Maya signs.", color = paper,
-                    modifier = Modifier.widthIn(max = 230.dp), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    if (compact) "Explore Maya glyphs" else "Explore\nMaya glyphs",
+                    Modifier.semantics { heading() }, color = paper,
+                    style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.displaySmall,
+                )
+                Text(
+                    "Compare a photo with Classic Maya reference drawings.", color = paper,
+                    modifier = Modifier.widthIn(max = 230.dp),
+                    style = if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
+                )
                 Button(
                     onClick = onClick, colors = ButtonDefaults.buttonColors(containerColor = paper, contentColor = field),
                     shape = MaterialTheme.shapes.small, modifier = Modifier.heightIn(min = 48.dp),
