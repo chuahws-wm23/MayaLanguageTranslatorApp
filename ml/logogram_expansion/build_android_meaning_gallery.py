@@ -202,7 +202,7 @@ def run():
             {"sign":r["sign"],"reading":r["reading"],"english":r["english"]}
             for r in meta if r["graph"] in ("168bt","115br","44bt","548st")
         ],
-        "excluded_ambiguous_raw_drawings":len(collisions),
+        "excluded_ambiguous_raw_drawings":len(conflicts),
     },ensure_ascii=False),flush=True)
 
 if __name__=="__main__":

@@ -12,6 +12,8 @@ The TWKM note licenses the drawings under CC BY 4.0, subject to the figure credi
 
 The catalogue index also keeps fingerprints for two drawings the pinned TWKM export assigns to more than one sign. These fingerprints can withhold a suggestion when the uploaded drawing is nearly identical. The affected pairs are 184vc/544st and 1690bt/1691bt. The four source graphs are excluded from the ranked gallery. The regression uses Christian Prager’s CC BY 4.0 source artwork for 544st/184vc. [Bonn source image](https://classicmayan.org/portal/sc/client/data/images/graphs/3r9q3.0.jpg)
 
+The gallery build workflow exports the index, bitplanes and embeddings together as a review artifact. Publishing a refreshed gallery requires committing and validating those assets together.
+
 ## Android before-and-after check
 
 The baseline was `763179b`. Both builds scanned the same files through the automatic **Scan picture** path. The results report the sign the app would display. The stock fire percentage measures visual similarity.

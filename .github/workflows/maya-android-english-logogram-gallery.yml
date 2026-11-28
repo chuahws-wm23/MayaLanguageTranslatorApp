@@ -7,7 +7,7 @@ on:
       - 'ml/logogram_expansion/build_android_meaning_gallery.py'
       - '.github/workflows/maya-android-english-logogram-gallery.yml'
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: maya-android-english-logogram-gallery
   cancel-in-progress: false
@@ -18,13 +18,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: fyp-development
-          persist-credentials: true
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.12'
       - name: Install pinned research package dependencies
-        run: python -m pip install 'datasets>=4,<5' 'Pillow>=11,<13' 'numpy>=1.26,<3'
+        run: python -m pip install 'datasets>=4,<5' 'Pillow==13.0.0' 'numpy==2.5.5' 'onnxruntime==1.32.0'
       - name: Export only source-backed logograms with licence and confidence checks
         run: |
           python -m py_compile ml/logogram_expansion/build_android_meaning_gallery.py
@@ -47,27 +46,17 @@ jobs:
           print('LOGOGRAMS:',index['meaning_sign_count'],
                 'ENGLISH SIGN MEANINGS; LICENSED DRAWINGS:', index['count'])
           PY
-      - name: Add generated gallery to FYP code branch
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app/src/main/assets/maya_twkm_logogram_index.json app/src/main/assets/maya_twkm_logogram_bitmap.bin
-          if git diff --cached --quiet; then
-            echo 'English catalogue already up to date'
-          else
-            git commit -m "data: add CC BY licensed English logogram visual glossary"
-            # Other app updates may have landed during the dataset export.
-            # Rebase the assets-only commit instead of overwriting their work.
-            git pull --rebase origin fyp-development
-            git push origin HEAD:fyp-development
-          fi
+      - name: Export embeddings for the generated gallery
+        run: python ml/logogram_expansion/build_reference_embeddings.py
       - name: Save source attribution and reproducible assets
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: TWKM-English-Meaning-Android-Asset-Pack
           path: |
             app/src/main/assets/maya_twkm_logogram_index.json
             app/src/main/assets/maya_twkm_logogram_bitmap.bin
+            app/src/main/assets/maya_logogram_embeddings.bin
+            app/src/main/assets/maya_phonogram_embeddings.bin
+            app/src/main/assets/maya_reference_embeddings.json
           retention-days: 14
-          if-no-files-found: warn
+          if-no-files-found: error
