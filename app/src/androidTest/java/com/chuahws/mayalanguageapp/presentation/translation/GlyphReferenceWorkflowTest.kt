@@ -899,6 +899,57 @@ class GlyphReferenceWorkflowTest {
         }
     }
 
+    @Test fun scanPictureSeparatesLightGlyphsOnDarkBackground() {
+        val catalogue = requireNotNull(GlyphEnglishMeaningCatalogue.fromAssetsOrNull(context))
+        val expectedSigns = listOf(32, 44)
+        val panel = Bitmap.createBitmap(400, 224, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(panel).apply { drawColor(Color.WHITE) }
+        val directory = File(context.cacheDir, "images").apply { mkdirs() }
+        val file = File.createTempFile("dark-panel-", ".png", directory)
+        val model = GlyphRecognitionViewModel(context.applicationContext as Application)
+        try {
+            expectedSigns.forEachIndexed { index, sign ->
+                val drawing = catalogue.imageFor(catalogue.references.first { it.twkmSign == sign })
+                val left = 48 + index * 176
+                try {
+                    canvas.drawBitmap(drawing, null, Rect(left, 48, left + 128, 176), null)
+                } finally {
+                    drawing.recycle()
+                }
+            }
+            val pixels = IntArray(panel.width * panel.height)
+            panel.getPixels(pixels, 0, panel.width, 0, 0, panel.width, panel.height)
+            for (index in pixels.indices) pixels[index] = pixels[index] xor 0x00FFFFFF
+            panel.setPixels(pixels, 0, panel.width, 0, 0, panel.width, panel.height)
+            file.outputStream().use { panel.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+
+            compose.setContent {
+                MayaTranslateTheme {
+                    GlyphPhotoScreen(
+                        onRecordGlyphScan = { _, _ -> }, onToggleGlyphFavorite = {}, savedGlyphIds = emptySet(),
+                        onOpenHistory = {}, onOpenFavourites = {}, glyphModel = model,
+                    )
+                }
+            }
+            compose.runOnIdle { model.load(uri) }
+            compose.waitUntil(30_000) { model.state.value.bitmap != null && !model.state.value.busy }
+            compose.onNodeWithText("Scan picture").performScrollTo().performClick()
+            compose.waitUntil(60_000) { !model.state.value.busy }
+
+            val regions = model.state.value.multiple
+            assertEquals(expectedSigns.size, regions.size)
+            assertEquals(expectedSigns, regions.map { it.englishMatches.displayableReference()?.reference?.twkmSign })
+            assertEquals(listOf(1 to 1, 1 to 2), regions.map { it.region.row to it.region.column })
+            compose.onNodeWithContentDescription("Scan image with 2 numbered glyph boxes").assertExists()
+            screenshot("scanner-dark-background-panel")
+        } finally {
+            compose.runOnIdle { model.clear() }
+            file.delete()
+            panel.recycle()
+        }
+    }
+
     /** Simulates screen texture, surrounding text, dark margins, and uneven brightness. */
     private fun displayPhoto(catalogue: GlyphEnglishMeaningCatalogue, drawings: List<GlyphEnglishReference>): Bitmap {
         val width = 600

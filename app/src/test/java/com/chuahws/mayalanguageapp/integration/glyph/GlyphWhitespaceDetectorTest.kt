@@ -19,6 +19,34 @@ class GlyphWhitespaceDetectorTest {
             assertEquals(rows,found.maxOf{it.row});assertEquals(cols,found.maxOf{it.column})
         }
     }
+    @Test fun lightStrokesOnNearBlackHaveTheSameLayoutAsDarkStrokesOnWhite() {
+        for ((rows, columns) in listOf(2 to 2, 1 to 3, 3 to 1)) {
+            val (gray, width, height) = panel(rows, columns)
+            val expected = GlyphWhitespaceDetector.detect(gray, width, height)
+            val inverted = IntArray(gray.size) { if (gray[it] == 255) 20 else 210 }
+            assertEquals(expected, GlyphWhitespaceDetector.detect(inverted, width, height))
+        }
+    }
+
+    @Test fun ignoresNonUniformDarkBackground() {
+        val (gray, width, height) = panel(2, 2)
+        val textured = IntArray(gray.size) {
+            when {
+                gray[it] == 0 -> 210
+                it % 4 == 0 -> 73
+                else -> 18
+            }
+        }
+        assertTrue(GlyphWhitespaceDetector.detect(textured, width, height).isEmpty())
+    }
+
+    @Test fun smallLightOrnamentOnDarkDoesNotSplitASingleGlyph() {
+        val (gray, width, height) = panel(1, 1)
+        for (y in 104..124) for (x in 49..69) gray[y * width + x] = 0
+        val inverted = IntArray(gray.size) { 255 - gray[it] }
+        assertTrue(GlyphWhitespaceDetector.detect(inverted, width, height).isEmpty())
+    }
+
     @Test fun blankAndSingleRingHaveNoInventedMultipleRegions() {
         assertTrue(GlyphWhitespaceDetector.detect(IntArray(200*200){255},200,200).isEmpty())
         val(g,w,h)=panel(1,1);assertTrue(GlyphWhitespaceDetector.detect(g,w,h).isEmpty())

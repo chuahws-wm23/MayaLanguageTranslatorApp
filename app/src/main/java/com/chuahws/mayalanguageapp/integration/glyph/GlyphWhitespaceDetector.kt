@@ -38,8 +38,16 @@ internal object GlyphWhitespaceDetector {
         // A plain-background detector must not turn stone texture into a grid.
         val border = gray.indices.filter { it < width || it >= (height-1)*width || it%width == 0 || it%width == width-1 }
             .map { gray[it] }.sorted()
-        if (border[border.size/2] < 180) return emptyList()
-        val mask = GlyphVisualCatalogue.foregroundMask(gray, width, height) ?: return emptyList()
+        val background = border[border.size / 2]
+        val mask = when {
+            background >= 180 -> GlyphVisualCatalogue.foregroundMask(gray, width, height) ?: return emptyList()
+            background <= 32 && border[border.size * 95 / 100] <= background + 16 -> {
+                // Use the bright silhouette for layout, including any filled artwork.
+                // Stroke extraction for matching happens later, inside each crop.
+                BooleanArray(gray.size) { gray[it] > background + 28 }
+            }
+            else -> return emptyList()
+        }
         fun trim(l: Int, t: Int, r: Int, b: Int): Box? {
             var left=r; var top=b; var right=l; var bottom=t; var ink=0
             for (y in t until b) for (x in l until r) if (mask[y*width+x]) {
