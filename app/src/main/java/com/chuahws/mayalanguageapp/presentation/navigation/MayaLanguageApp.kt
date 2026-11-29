@@ -2,6 +2,9 @@ package com.chuahws.mayalanguageapp.presentation.navigation
 
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.rounded.Forum
+import com.chuahws.mayalanguageapp.data.repository.FirestoreCommunityRepository
+import com.chuahws.mayalanguageapp.presentation.community.CommunityScreen
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
@@ -107,6 +110,7 @@ private enum class AppPage {
     ANALYTICS,
     REPORTS,
     NOTES,
+    COMMUNITY,
     FEEDBACK,
     PROFILE,
 }
@@ -122,6 +126,7 @@ private fun AppPage.title(): String = when (this) {
     AppPage.FEEDBACK -> "Feedback"
     AppPage.PROFILE -> "Profile"
     AppPage.NOTES -> "Research notes"
+    AppPage.COMMUNITY -> "Community"
 }
 
 private enum class BottomItem(
@@ -158,6 +163,7 @@ private val exploreDrawerItems = listOf(
 
 private val researchDrawerItems = listOf(
     DrawerItem(AppPage.NOTES, "Research notes", Icons.Rounded.EditNote),
+    DrawerItem(AppPage.COMMUNITY, "Community Q&A", Icons.Rounded.Forum),
     DrawerItem(AppPage.REPORTS, "Reports", Icons.Rounded.Description),
     DrawerItem(
         AppPage.HISTORY,
@@ -213,6 +219,7 @@ fun MayaLanguageApp(
             MainShell(
                 userId = user.userId,
                 email = user.email,
+                firebaseConfigured = firebaseConfigured,
                 authViewModel = authViewModel,
                 appDataViewModel = appDataViewModel,
                 translationViewModel = translationViewModel,
@@ -297,6 +304,7 @@ private fun AuthFlow(
 private fun MainShell(
     userId: String,
     email: String,
+    firebaseConfigured: Boolean,
     authViewModel: AuthViewModel,
     appDataViewModel: AppDataViewModel,
     translationViewModel: TranslationViewModel,
@@ -658,7 +666,7 @@ private fun MainShell(
                         ) {
                             val activeTab = when (page) {
                                 AppPage.REPORTS, AppPage.ANALYTICS, AppPage.SAVED -> AppPage.HISTORY
-                                AppPage.NOTES -> AppPage.DICTIONARY
+                                AppPage.NOTES, AppPage.COMMUNITY -> AppPage.DICTIONARY
                                 else -> page
                             }
                             val colors = MaterialTheme.colorScheme
@@ -711,6 +719,7 @@ private fun MainShell(
                                 onDictionary = { openRelated(AppPage.DICTIONARY) },
                                 onProfile = { openRelated(AppPage.PROFILE) },
                                 onNotes = { openRelated(AppPage.NOTES) },
+                                onCommunity = { openRelated(AppPage.COMMUNITY) },
                                 onReports = { openRelated(AppPage.REPORTS) },
                                 onOpenRecentScan = { scan ->
                                     openRelated(AppPage.HISTORY)
@@ -750,6 +759,18 @@ private fun MainShell(
                                 referenceCloseLabel = backLabel ?: "Close",
                                 onOpenResearchNotes = { openRelated(AppPage.NOTES) },
                             )
+
+                        AppPage.COMMUNITY -> {
+                            val repository = remember(firebaseConfigured) {
+                                if (firebaseConfigured) FirestoreCommunityRepository() else null
+                            }
+                            CommunityScreen(
+                                repository = repository,
+                                userId = userId,
+                                profileName = state.profile?.displayName,
+                                canModerate = state.profile?.role == "admin",
+                            )
+                        }
 
                         AppPage.SAVED ->
                             SavedScreen(

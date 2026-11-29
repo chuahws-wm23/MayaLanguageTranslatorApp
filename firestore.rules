@@ -91,6 +91,54 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function communityPostFields() {
+      let post = request.resource.data;
+      let profile = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return post.authorId == request.auth.uid
+        && post.authorName is string
+        && post.authorName.size() > 0
+        && post.authorName.size() <= 80
+        && post.authorName.matches('[^\\r\\n@]+')
+        && (post.authorName == profile.get('displayName', '') || post.authorName == 'Community member')
+        && post.body is string
+        && post.body.size() > 0
+        && post.body.size() <= 2000
+        && post.body.matches('(?s).*[^\\s].*')
+        && post.createdAt == request.time;
+    }
+
+    function communityPageRequested() {
+      return request.query.limit != null && request.query.limit > 0 && request.query.limit <= 20;
+    }
+
+    match /communityQuestions/{questionId} {
+      allow get: if isActiveUser();
+      allow list: if isActiveUser() && communityPageRequested();
+      allow create: if isActiveUser()
+        && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'title', 'body', 'createdAt'])
+        && communityPostFields()
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 120
+        && request.resource.data.title.matches('(?s).*[^\\s].*');
+      allow update: if false;
+      allow delete: if isActiveUser() && (resource.data.authorId == request.auth.uid || isAdmin());
+
+      match /replies/{replyId} {
+        function questionExists() {
+          return exists(/databases/$(database)/documents/communityQuestions/$(questionId));
+        }
+        allow get: if isActiveUser() && questionExists();
+        allow list: if isActiveUser() && questionExists() && communityPageRequested();
+        allow create: if isActiveUser() && questionExists()
+          && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'body', 'createdAt'])
+          && communityPostFields();
+        allow update: if false;
+        allow delete: if isActiveUser()
+          && ((questionExists() && resource.data.authorId == request.auth.uid) || isAdmin());
+      }
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Analytics
@@ -50,6 +51,7 @@ fun HomeScreen(
     onNotes: (() -> Unit)? = null,
     onReports: (() -> Unit)? = null,
     onOpenRecentScan: (TranslationRecord) -> Unit = { onHistory() },
+    onCommunity: (() -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     AppGradientBackground {
@@ -70,6 +72,9 @@ fun HomeScreen(
                     Icons.AutoMirrored.Rounded.MenuBook, onDictionary)
             }
             item { SectionLabel("Research") }
+            if (onCommunity != null) item {
+                WorkspaceLink("Community Q&A", "Ask about a glyph or reply to a question", Icons.Rounded.Forum, onCommunity)
+            }
             if (onNotes != null) item {
                 WorkspaceLink("Research notes", "Record observations and sources", Icons.Rounded.EditNote, onNotes)
             }
