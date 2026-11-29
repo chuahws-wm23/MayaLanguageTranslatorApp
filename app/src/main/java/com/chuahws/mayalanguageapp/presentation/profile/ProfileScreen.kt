@@ -32,7 +32,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -106,7 +105,6 @@ fun ProfileScreen(
     onOpenMenu: () -> Unit,
     onUpdateName: (String) -> Unit,
     onResetPassword: () -> Unit,
-    onOpenAdmin: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -186,7 +184,6 @@ fun ProfileScreen(
                 onOpenAbout = {
                     page = ProfilePage.ABOUT
                 },
-                onOpenAdmin = onOpenAdmin,
                 onSignOut = onSignOut,
             )
 
@@ -260,7 +257,6 @@ private fun ProfileOverview(
     onOpenPassword: () -> Unit,
     onOpenLanguage: () -> Unit,
     onOpenAbout: () -> Unit,
-    onOpenAdmin: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     val name = profile?.displayName?.takeIf { it.isNotBlank() } ?: "Maya explorer"
@@ -268,7 +264,7 @@ private fun ProfileOverview(
     val memberSince = remember(profile?.createdAtMillis) { formatMemberSince(profile?.createdAtMillis ?: 0L) }
     val status = profile?.accountStatus?.takeIf { it.isNotBlank() }
         ?.replaceFirstChar { it.uppercase() } ?: "Details unavailable"
-    val role = if (profile?.role == "admin") "Administrator" else "Explorer"
+    val role = "Explorer"
     AppGradientBackground {
         Column(Modifier.fillMaxSize()) {
             Surface(color = MaterialTheme.colorScheme.background,
@@ -339,10 +335,7 @@ private fun ProfileOverview(
                     ProfileAction(Icons.Rounded.Language, "App language", "English", onOpenLanguage)
                     ProfileAction(Icons.Rounded.Info, "About the archive", "Features, sources and recognition limits", onOpenAbout)
                 }
-                if (profile?.role == "admin") ProfileSection("Administration") {
-                    ProfileAction(Icons.Rounded.AdminPanelSettings, "Admin dashboard",
-                        "Manage users, words and feedback", onOpenAdmin)
-                }
+
                 OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
                     Icon(Icons.Rounded.Logout, contentDescription = null, modifier = Modifier.size(20.dp))

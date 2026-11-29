@@ -24,18 +24,11 @@ The fyp-development branch contains the application flow:
 - saved vocabulary
 - usage analytics
 - profile editing
-- feedback submission
-- role-specific administrator console
-- administrator user management
-- administrator dictionary management
-- administrator feedback review
-- administrator system reports
+- moderated Community Q&A for Maya glyph questions, replies and optional photos
 - Firebase Authentication and Cloud Firestore repositories
 - development-mode repositories for testing before Firebase setup
 
-The main mobile navigation is:
-
-Home · Saved · History · Profile, with translation and learning screens accessible through Home and the sidebar.
+The sidebar groups navigation into Explore, Research and Account. Home links directly to the scanner, glyph dictionary, community and recent scans.
 
 ## Scope
 
@@ -111,7 +104,9 @@ The application expects:
 - translations
 - savedVocabulary
 - analytics
-- feedback
+- communityQuestions and their `replies` subcollections
+- communityQuestionImages
+- communitySubmissions and their private `items` subcollections
 
 Security rules are included in firestore.rules.
 
@@ -151,3 +146,29 @@ python dataset/scripts/evaluate_dictionary.py dataset/processed/maya_english_dic
 ```
 
 A GitHub Actions workflow builds and validates the public Kaikki dataset and publishes the processed CSV as a workflow artifact. It does not establish glyph-recognition accuracy.
+
+### Moderated Community Q&A
+
+Only approved questions, approved replies, and their approved attachments are visible in the forum. The Android app sends text and any optional JPEG to the authenticated `submitCommunityPost` Cloud Function. The function checks text against the discussion, checks the picture separately when present, and queues uncertain or unavailable decisions for private review. Users can see their decisions in **My submissions**.
+
+To enable the forum on an existing Firebase project with Functions billing enabled, set the Gemini API key as a Firebase secret, then deploy the function, rules, and indexes to the same project identified by `app/google-services.json`.
+
+```sh
+firebase functions:secrets:set GEMINI_API_KEY --project PROJECT_ID
+firebase deploy --only functions:submitCommunityPost,firestore:rules,firestore:indexes --project PROJECT_ID
+```
+
+The default moderation model is `gemini-2.5-flash`. Set `MAYA_MODERATION_MODEL` in the Functions environment if the project uses another Gemini model that supports image input and structured JSON output.
+
+Publish the new Android build after the indexes are ready. The updated Android client queries approved posts and submits through the function. Existing posts from the earlier board are hidden until reviewed. A maintainer with Application Default Credentials for the project can queue them, inspect text and an optional local JPEG, and record decisions without an in-app admin section.
+
+```sh
+npm --prefix functions ci
+npm --prefix functions run review -- PROJECT_ID queue-legacy
+npm --prefix functions run review -- PROJECT_ID list
+npm --prefix functions run review -- PROJECT_ID show SUBMISSION_ID review-image.jpg
+npm --prefix functions run review -- PROJECT_ID approve SUBMISSION_ID
+npm --prefix functions run review -- PROJECT_ID reject SUBMISSION_ID "Explain which part is unrelated."
+```
+
+Review a question before its legacy replies. Only request a local JPEG path when an attachment is present. For development, run `npm --prefix functions test` for the ingestion and moderation decision tests, and `npm --prefix validation/firebase test` for Auth and Firestore emulator tests. These tests use controlled model responses.

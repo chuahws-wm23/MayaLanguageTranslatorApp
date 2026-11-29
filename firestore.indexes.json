@@ -1,0 +1,49 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "communityQuestions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "moderationStatus",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "replies",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "moderationStatus",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "createdAt",
+          "order": "DESCENDING"
+        }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "communityQuestionImages",
+      "fieldPath": "jpeg",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "communityModerationPayloads",
+      "fieldPath": "image",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "communityModerationPayloads",
+      "fieldPath": "body",
+      "indexes": []
+    }
+  ]
+}

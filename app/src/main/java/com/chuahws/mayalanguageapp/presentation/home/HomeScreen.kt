@@ -10,12 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.rounded.Analytics
-import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.*
@@ -41,15 +36,10 @@ import com.chuahws.mayalanguageapp.presentation.components.SectionLabel
 fun HomeScreen(
     displayName: String,
     onImageTranslation: () -> Unit,
-    onSaved: () -> Unit,
     onHistory: () -> Unit,
-    onAnalytics: () -> Unit,
-    onFeedback: () -> Unit,
     onDictionary: () -> Unit,
     onProfile: () -> Unit,
     recentScans: List<TranslationRecord> = emptyList(),
-    onNotes: (() -> Unit)? = null,
-    onReports: (() -> Unit)? = null,
     onOpenRecentScan: (TranslationRecord) -> Unit = { onHistory() },
     onCommunity: (() -> Unit)? = null,
 ) {
@@ -71,18 +61,8 @@ fun HomeScreen(
                 WorkspaceLink("Glyph dictionary", "Look up signs by meaning, reading or shape",
                     Icons.AutoMirrored.Rounded.MenuBook, onDictionary)
             }
-            item { SectionLabel("Research") }
             if (onCommunity != null) item {
                 WorkspaceLink("Community Q&A", "Ask about a glyph or reply to a question", Icons.Rounded.Forum, onCommunity)
-            }
-            if (onNotes != null) item {
-                WorkspaceLink("Research notes", "Record observations and sources", Icons.Rounded.EditNote, onNotes)
-            }
-            if (onReports != null) item {
-                WorkspaceLink("Reports", "Select scans or export your activity as a PDF", Icons.Rounded.Description, onReports)
-            }
-            item {
-                WorkspaceLink("Favourites", "Revisit saved glyphs and words", Icons.Rounded.Bookmark, onSaved)
             }
             if (recentScans.isNotEmpty()) {
                 item {
@@ -112,12 +92,6 @@ fun HomeScreen(
                 }
             } else item {
                 WorkspaceLink("History", "Find your scans and their results", Icons.Rounded.History, onHistory)
-            }
-            item {
-                WorkspaceLink("My activity", "See a summary of your lookups", Icons.Rounded.Analytics, onAnalytics)
-            }
-            item {
-                WorkspaceLink("Feedback", "Tell us what would make the app easier to use", Icons.Rounded.Feedback, onFeedback)
             }
         }
     }

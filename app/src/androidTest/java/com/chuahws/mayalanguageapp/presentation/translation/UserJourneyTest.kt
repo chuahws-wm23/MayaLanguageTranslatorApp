@@ -33,7 +33,10 @@ import java.io.File
 class UserJourneyTest {
     @get:Rule val compose = createComposeRule()
     private fun button(text: String) = compose.onNode(hasText(text) and hasClickAction())
-    private fun tab(text: String) = compose.onNodeWithTag("main-tab-$text")
+    private fun goTo(label: String) {
+        compose.onNodeWithContentDescription("Open menu").performClick()
+        button(label).performScrollTo().performClick()
+    }
     private fun field(label: String) = compose.onNode(hasText(label) and hasSetTextAction())
     private fun shot(name: String) {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -42,7 +45,7 @@ class UserJourneyTest {
         val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
         File(folder,"journey-$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it) }
     }
-    @Test fun registrationLoginScanFavouriteHistoryDictionaryProfileFeedbackLogoutAndRelogin() {
+    @Test fun registrationLoginScanFavouriteHistoryDictionaryProfileLogoutAndRelogin() {
         val context=InstrumentationRegistry.getInstrumentation().targetContext
         val authRepo=DevelopmentAuthRepository()
         val profiles=InMemoryUserProfileRepository()
@@ -97,8 +100,9 @@ class UserJourneyTest {
             button("Sign in").performScrollTo().performClick()
             compose.waitUntil(10_000) { app.uiState.value.profile?.displayName=="Journey explorer" && !app.uiState.value.loading }
             button("Scan a glyph").assertIsDisplayed()
+            compose.onNodeWithTag("main-tab-Home").assertDoesNotExist()
             shot("home")
-            tab("Scan").performClick()
+            goTo("Maya glyph scanner")
             button("Gallery").performScrollTo().performClick()
             compose.waitUntil(25_000) {
                 compose.onAllNodes(hasText("Scan picture") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
@@ -120,7 +124,7 @@ class UserJourneyTest {
             compose.waitUntil(20_000) { compose.onAllNodesWithText("Back to favourites").fetchSemanticsNodes().isNotEmpty() }
             button("Back to favourites").performClick()
             compose.onNodeWithText("Glyph · ${reference.reading}").assertExists()
-            tab("History").performClick()
+            goTo("History")
             compose.onNodeWithText(reference.english).assertExists()
             shot("history")
             button("Create a report").performScrollTo().performClick()
@@ -128,13 +132,13 @@ class UserJourneyTest {
             shot("reports")
             compose.onNodeWithContentDescription("Back to history").performClick()
             compose.onNodeWithText(reference.english).assertExists()
-            tab("Dictionary").performClick()
+            goTo("Glyph dictionary")
             field("Meaning, reading or ID").performTextReplacement("200")
             field("Meaning, reading or ID").performImeAction()
             compose.waitUntil(20_000) { compose.onAllNodesWithText("PIK").fetchSemanticsNodes().isNotEmpty() }
             compose.onNodeWithText("PIK").assertIsDisplayed()
             shot("dictionary")
-            tab("Scan").performClick()
+            goTo("Maya glyph scanner")
             button("Open reference in dictionary").performScrollTo().performClick()
             compose.waitUntil(20_000) { compose.onAllNodesWithText("Back to scan").fetchSemanticsNodes().isNotEmpty() }
             button("Back to scan").performClick()
@@ -142,11 +146,11 @@ class UserJourneyTest {
             button("Remove favourite").performScrollTo().assertIsDisplayed()
             assertEquals(1, pickerCalls)
             assertEquals(1, app.uiState.value.history.size)
-            tab("Dictionary").performClick()
+            goTo("Glyph dictionary")
             compose.waitUntil(20_000) { compose.onAllNodesWithText("PIK").fetchSemanticsNodes().isNotEmpty() }
             field("Meaning, reading or ID").assertTextContains("200")
             compose.onNodeWithText("PIK").assertIsDisplayed()
-            tab("Profile").performClick()
+            goTo("Profile")
             button("Edit profile").performScrollTo().performClick()
             field("Display name").performTextReplacement("Updated explorer")
             button("Save changes").performScrollTo().performClick()
@@ -168,12 +172,7 @@ class UserJourneyTest {
             assertEquals(1L,app.uiState.value.analytics.totalTranslations)
             assertEquals(1L,app.uiState.value.analytics.savedWords)
             shot("activity")
-            compose.onNodeWithContentDescription("Open menu").performClick()
-            button("Feedback").performScrollTo().performClick()
-            compose.onNodeWithContentDescription("Rate 4 out of 5 stars").performScrollTo().performClick()
-            button("Send feedback").performScrollTo().performClick()
-            compose.waitUntil(10_000) { app.uiState.value.feedbackSubmissionVersion==1L && !app.uiState.value.feedbackSubmitting }
-            tab("Profile").performClick()
+            goTo("Profile")
             compose.waitUntil(15_000) { app.uiState.value.message==null }
             button("Sign out").performScrollTo().performClick()
             compose.waitUntil(10_000) { auth.uiState.value.currentUser==null && app.uiState.value.userId==null }

@@ -186,24 +186,6 @@ class GlyphReferenceWorkflowTest {
         compose.onAllNodesWithText("Possible: Validation favourite (unverified)").assertCountEquals(0)
     }
 
-    @Test fun feedbackRequiresRatingAndResetsOnlyAfterConfirmedSuccess() {
-        val submitting = mutableStateOf(false)
-        val version = mutableStateOf(0L)
-        var calls = 0
-        compose.setContent { MayaTranslateTheme {
-            com.chuahws.mayalanguageapp.presentation.feedback.FeedbackScreen("user@example.com", version.value,
-                submitting.value, onSubmit = { rating, comment ->
-                    assertEquals(4, rating); assertEquals("", comment); calls++; submitting.value = true
-                })
-        } }
-        compose.onNodeWithText("Send feedback").performScrollTo().assertIsNotEnabled()
-        compose.onNodeWithContentDescription("Rate 4 out of 5 stars").performScrollTo().performClick()
-        compose.onNodeWithText("Send feedback").performScrollTo().assertIsEnabled().performClick()
-        compose.waitForIdle(); assertEquals(1, calls)
-        compose.runOnIdle { submitting.value = false; version.value = 1 }
-        compose.onNodeWithText("Send feedback").performScrollTo().assertIsNotEnabled()
-    }
-
     @Test fun uploadedReferenceRetrievesItsActualArtworkAndFiveDistinctAlternatives() {
         val words = requireNotNull(GlyphEnglishMeaningCatalogue.fromAssetsOrNull(context))
         val sounds = requireNotNull(GlyphVisualCatalogue.fromAssetsOrNull(context))
@@ -546,7 +528,7 @@ class GlyphReferenceWorkflowTest {
         compose.setContent { MayaTranslateTheme(darkTheme=dark.value) { androidx.compose.runtime.key(dark.value) { ProfileScreen(
             profile=profile.value,email=profile.value.email,onOpenMenu={},
             onUpdateName={ profile.value=profile.value.copy(displayName=it) },
-            onResetPassword={ resetCount++ },onOpenAdmin={},onSignOut={ signOutCount++ }) } } }
+            onResetPassword={ resetCount++ },onSignOut={ signOutCount++ }) } } }
         compose.onNodeWithText("Your profile").assertExists()
         compose.onAllNodesWithText("Admin dashboard").assertCountEquals(0)
         screenshot("profile-archive-light")
@@ -698,7 +680,7 @@ class GlyphReferenceWorkflowTest {
         var scanned=false
         compose.setContent { MayaTranslateTheme { HomeScreen(
             displayName="Maya explorer",onImageTranslation={ scanned=true },
-            onSaved={},onHistory={},onAnalytics={},onFeedback={},onDictionary={},onProfile={}) } }
+            onHistory={},onDictionary={},onProfile={}) } }
         compose.onNodeWithText("Scan a glyph").assertExists()
         screenshot("home-archive-design")
         compose.onNodeWithText("Scan a glyph").performClick()

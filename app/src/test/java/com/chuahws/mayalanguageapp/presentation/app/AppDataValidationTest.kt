@@ -60,33 +60,6 @@ class AppDataValidationTest {
         model.clearUser()
     }
 
-    @Test fun feedbackValidatesRatingBlocksDuplicateSubmitsAndAllowsRetryAfterFailure() = runTest {
-        var calls = 0
-        var fail = true
-        val gate = CompletableDeferred<Unit>()
-        val data = object : UserDataRepository by InMemoryUserDataRepository() {
-            override suspend fun submitFeedback(item: FeedbackItem) {
-                calls++; gate.await()
-                if (fail) error("offline")
-            }
-        }
-        val model = vm(data)
-        model.loadForUser("a"); advanceUntilIdle()
-        model.submitFeedback("a@example.com", 0, ""); advanceUntilIdle()
-        assertEquals(0, calls)
-        model.submitFeedback("a@example.com", 4, "")
-        model.submitFeedback("a@example.com", 4, "")
-        runCurrent(); assertEquals(1, calls)
-        gate.complete(Unit); advanceUntilIdle()
-        assertFalse(model.uiState.value.feedbackSubmitting)
-        assertEquals(0L, model.uiState.value.feedbackSubmissionVersion)
-        fail = false
-        model.submitFeedback("a@example.com", 4, ""); advanceUntilIdle()
-        assertEquals(2, calls)
-        assertEquals(1L, model.uiState.value.feedbackSubmissionVersion)
-        model.clearUser()
-    }
-
     @Test fun deletingHistoryRefreshesActivityTotals() = runTest {
         val data = InMemoryUserDataRepository()
         val record = TranslationRecord(translationId = "scan", userId = "a", glyphScanRecord = true)

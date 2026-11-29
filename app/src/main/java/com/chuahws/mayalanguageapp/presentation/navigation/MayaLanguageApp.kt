@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -24,7 +23,6 @@ import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Menu
@@ -44,9 +42,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -68,20 +63,15 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.chuahws.mayalanguageapp.R
-import com.chuahws.mayalanguageapp.presentation.admin.AdminScreen
 import com.chuahws.mayalanguageapp.presentation.analytics.AnalyticsScreen
 import com.chuahws.mayalanguageapp.presentation.app.AppDataViewModel
 import com.chuahws.mayalanguageapp.presentation.auth.AuthViewModel
@@ -89,13 +79,11 @@ import com.chuahws.mayalanguageapp.presentation.auth.LoginScreen
 import com.chuahws.mayalanguageapp.presentation.auth.RegisterScreen
 import com.chuahws.mayalanguageapp.presentation.auth.ResetPasswordScreen
 import com.chuahws.mayalanguageapp.presentation.dictionary.GlyphDictionaryHubScreen
-import com.chuahws.mayalanguageapp.presentation.feedback.FeedbackScreen
 import com.chuahws.mayalanguageapp.presentation.history.HistoryScreen
 import com.chuahws.mayalanguageapp.presentation.history.ReportsScreen
 import com.chuahws.mayalanguageapp.presentation.home.HomeScreen
 import com.chuahws.mayalanguageapp.presentation.profile.ProfileScreen
 import com.chuahws.mayalanguageapp.presentation.saved.SavedScreen
-import com.chuahws.mayalanguageapp.presentation.theme.MayaSize
 import com.chuahws.mayalanguageapp.presentation.translation.GlyphRecognitionViewModel
 import com.chuahws.mayalanguageapp.presentation.translation.ImageTranslationScreen
 import com.chuahws.mayalanguageapp.presentation.translation.TranslationViewModel
@@ -111,7 +99,6 @@ private enum class AppPage {
     REPORTS,
     NOTES,
     COMMUNITY,
-    FEEDBACK,
     PROFILE,
 }
 
@@ -123,22 +110,9 @@ private fun AppPage.title(): String = when (this) {
     AppPage.HISTORY -> "History"
     AppPage.ANALYTICS -> "My activity"
     AppPage.REPORTS -> "Reports"
-    AppPage.FEEDBACK -> "Feedback"
     AppPage.PROFILE -> "Profile"
     AppPage.NOTES -> "Research notes"
     AppPage.COMMUNITY -> "Community"
-}
-
-private enum class BottomItem(
-    val label: String,
-    val page: AppPage,
-    val icon: ImageVector,
-) {
-    HOME("Home", AppPage.HOME, Icons.Rounded.Home),
-    SCAN("Scan", AppPage.IMAGE_TRANSLATION, Icons.Rounded.CameraAlt),
-    DICTIONARY("Dictionary", AppPage.DICTIONARY, Icons.Rounded.MenuBook),
-    HISTORY("History", AppPage.HISTORY, Icons.Rounded.History),
-    PROFILE("Profile", AppPage.PROFILE, Icons.Rounded.Person),
 }
 
 private data class DrawerItem(
@@ -178,11 +152,6 @@ private val researchDrawerItems = listOf(
 )
 
 private val accountDrawerItems = listOf(
-    DrawerItem(
-        AppPage.FEEDBACK,
-        "Feedback",
-        Icons.Rounded.Feedback,
-    ),
     DrawerItem(
         AppPage.PROFILE,
         "Profile",
@@ -327,12 +296,8 @@ private fun MainShell(
     var reportsStartWithActivity by rememberSaveable { mutableStateOf(false) }
     var dictionarySign by rememberSaveable { mutableStateOf<Int?>(null) }
     var dictionaryDrawing by rememberSaveable { mutableStateOf<String?>(null) }
-    var page by rememberSaveable {
-        mutableStateOf(AppPage.HOME)
-    }
-    var adminUserView by rememberSaveable {
-        mutableStateOf(false)
-    }
+    var currentPage by rememberSaveable { mutableStateOf(AppPage.HOME.name) }
+    val page = AppPage.entries.firstOrNull { it.name == currentPage } ?: AppPage.HOME
     var backStack by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var historyScanId by rememberSaveable { mutableStateOf<String?>(null) }
     val screenStateHolder = rememberSaveableStateHolder()
@@ -345,7 +310,7 @@ private fun MainShell(
         dictionarySign = null
         dictionaryDrawing = null
         historyScanId = null
-        page = destination
+        currentPage = destination.name
         scope.launch { drawerState.close() }
     }
 
@@ -381,10 +346,6 @@ private fun MainShell(
                     ) -> "user"
 
                     message.startsWith(
-                        "Could not load administrator data"
-                    ) -> "admin"
-
-                    message.startsWith(
                         "Could not load the dictionary"
                     ) -> "dictionary"
 
@@ -411,10 +372,6 @@ private fun MainShell(
                 when (retryTarget) {
                     "user" ->
                         appDataViewModel.refresh()
-
-                    "admin" ->
-                        appDataViewModel
-                            .loadAdminData()
 
                     "dictionary" ->
                         appDataViewModel
@@ -455,18 +412,6 @@ private fun MainShell(
         }
     }
 
-    LaunchedEffect(
-        state.profile?.role,
-        adminUserView,
-    ) {
-        if (
-            state.profile?.role == "admin" &&
-            !adminUserView
-        ) {
-            appDataViewModel.loadAdminData()
-        }
-    }
-
     LaunchedEffect(page) {
         if (
             page == AppPage.DICTIONARY &&
@@ -474,50 +419,6 @@ private fun MainShell(
         ) {
             appDataViewModel.loadDictionary()
         }
-    }
-
-    if (
-        state.profile?.role == "admin" &&
-        !adminUserView
-    ) {
-        AdminScreen(
-            displayName =
-                state.profile?.displayName.orEmpty(),
-            email = email,
-            currentUserId =
-                state.userId.orEmpty(),
-            users = state.adminUsers,
-            feedback = state.adminFeedback,
-            analytics = state.adminAnalytics,
-            translations =
-                state.adminTranslations,
-            dictionaryEntries =
-                state.adminDictionaryEntries,
-            loading = state.adminLoading,
-            snackbarHostState =
-                snackbarHostState,
-            onToggleUserStatus =
-                appDataViewModel::setUserAccountStatus,
-            onMarkReviewed =
-                appDataViewModel::markFeedbackReviewed,
-            onSearchDictionary =
-                appDataViewModel::searchAdminDictionary,
-            onSaveDictionaryEntry =
-                appDataViewModel::saveAdminDictionaryEntry,
-            onImportDictionaryCsv =
-                appDataViewModel::importAdminDictionaryCsv,
-            onDeleteDictionaryEntry =
-                appDataViewModel::deleteAdminDictionaryEntry,
-            onSwitchToUserView = {
-                adminUserView = true
-                goTo(AppPage.HOME)
-            },
-            onSignOut = {
-                appDataViewModel.clearUser()
-                authViewModel.signOut()
-            },
-        )
-        return
     }
 
     BackHandler(
@@ -529,7 +430,7 @@ private fun MainShell(
     }
 
     fun navigateBack() {
-        val previous = backStack.lastOrNull()?.let(AppPage::valueOf)
+        val previous = AppPage.entries.firstOrNull { it.name == backStack.lastOrNull() }
         backStack = ArrayList(backStack.dropLast(1))
         showPage(previous ?: AppPage.HOME)
     }
@@ -537,7 +438,7 @@ private fun MainShell(
     BackHandler(enabled = drawerState.isClosed && page != AppPage.HOME) { navigateBack() }
 
     val pageTitle = page.title()
-    val previousPage = backStack.lastOrNull()?.let(AppPage::valueOf)
+    val previousPage = AppPage.entries.firstOrNull { it.name == backStack.lastOrNull() }
     val backLabel = previousPage?.let { previous ->
         if (previous == AppPage.IMAGE_TRANSLATION) "Back to scan" else "Back to ${previous.title().lowercase()}"
     }
@@ -655,46 +556,6 @@ private fun MainShell(
                     }
                 }
             },
-            bottomBar = {
-                Surface(color = MaterialTheme.colorScheme.surface) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        NavigationBar(
-                            modifier = Modifier.widthIn(max = MayaSize.contentMaxWidth).fillMaxWidth(),
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 0.dp,
-                        ) {
-                            val activeTab = when (page) {
-                                AppPage.REPORTS, AppPage.ANALYTICS, AppPage.SAVED -> AppPage.HISTORY
-                                AppPage.NOTES, AppPage.COMMUNITY -> AppPage.DICTIONARY
-                                else -> page
-                            }
-                            val colors = MaterialTheme.colorScheme
-                            val narrow = LocalConfiguration.current.screenWidthDp < 340
-                            BottomItem.entries.forEach { item ->
-                                NavigationBarItem(
-                                    modifier = Modifier.testTag("main-tab-${item.label}"),
-                                    selected = activeTab == item.page,
-                                    onClick = { if (page != item.page) goTo(item.page) },
-                                    icon = { Icon(item.icon, item.label) },
-                                    label = {
-                                        val label = if (narrow && item == BottomItem.DICTIONARY) "Browse" else item.label
-                                        Text(label, style = MaterialTheme.typography.labelMedium,
-                                            fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    },
-                                    colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = colors.primary,
-                                        selectedTextColor = colors.primary,
-                                        indicatorColor = colors.primaryContainer,
-                                        unselectedIconColor = colors.onSurfaceVariant,
-                                        unselectedTextColor = colors.onSurfaceVariant,
-                                    ),
-                                )
-                            }
-                        }
-                    }
-                }
-            },
         ) { innerPadding ->
             Box(
                 modifier = Modifier.padding(
@@ -712,15 +573,10 @@ private fun MainShell(
                                         ?.displayName
                                         .orEmpty(),
                                 onImageTranslation = { openRelated(AppPage.IMAGE_TRANSLATION) },
-                                onSaved = { openRelated(AppPage.SAVED) },
                                 onHistory = { openRelated(AppPage.HISTORY) },
-                                onAnalytics = { openRelated(AppPage.ANALYTICS) },
-                                onFeedback = { openRelated(AppPage.FEEDBACK) },
                                 onDictionary = { openRelated(AppPage.DICTIONARY) },
                                 onProfile = { openRelated(AppPage.PROFILE) },
-                                onNotes = { openRelated(AppPage.NOTES) },
                                 onCommunity = { openRelated(AppPage.COMMUNITY) },
-                                onReports = { openRelated(AppPage.REPORTS) },
                                 onOpenRecentScan = { scan ->
                                     openRelated(AppPage.HISTORY)
                                     historyScanId = scan.translationId
@@ -767,7 +623,6 @@ private fun MainShell(
                             CommunityScreen(
                                 repository = repository,
                                 userId = userId,
-                                profileName = state.profile?.displayName,
                                 canModerate = state.profile?.role == "admin",
                             )
                         }
@@ -821,30 +676,6 @@ private fun MainShell(
                                 },
                             )
 
-                        AppPage.FEEDBACK ->
-                            FeedbackScreen(
-                                email = state.profile?.email
-                                    ?.takeIf(String::isNotBlank)
-                                    ?: email,
-                                submissionVersion =
-                                    state
-                                        .feedbackSubmissionVersion,
-                                submitting =
-                                    state
-                                        .feedbackSubmitting,
-                                onSubmit = {
-                                        rating,
-                                        comment,
-                                    ->
-                                    appDataViewModel
-                                        .submitFeedback(
-                                            email = email,
-                                            rating = rating,
-                                            comment = comment,
-                                        )
-                                },
-                            )
-
                         AppPage.PROFILE ->
                             ProfileScreen(
                                 profile = state.profile,
@@ -856,9 +687,6 @@ private fun MainShell(
                                 onResetPassword =
                                     authViewModel
                                         ::sendPasswordReset,
-                                onOpenAdmin = {
-                                    adminUserView = false
-                                },
                                 onSignOut = {
                                     appDataViewModel
                                         .clearUser()
