@@ -1,0 +1,25 @@
+{
+  "format_version": 1,
+  "dimension": 576,
+  "model_sha256": "e2887dae439a9cc39d0035d31bf55c7deeee7c1002b81d59ecc7f1e6171fc6de",
+  "preprocessing": "binary64_float_bilinear224_imagenet_nchw_v1",
+  "score": "L2-normalized feature cosine, not confidence",
+  "galleries": {
+    "logogram": {
+      "count": 373,
+      "index_sha256": "38b955bcea5811e7671b6cf3d4e0fb38f7b86fb06a01391b62ab6d01757a6e6d",
+      "artwork_sha256": "1f0f3faadcb909b31825af5ab9a14c4503a15b22d2ff3ead87cc9bb92a2d72b5",
+      "vectors_sha256": "97129434dd0916b78cb0fd7a0a7f569ba56e3a01f0cef6d878497739361e1cd8"
+    },
+    "phonogram": {
+      "count": 382,
+      "index_sha256": "47efb5c9a4328c638a4d8c6ea23d4b03cb77745a3c1dc17fd9845a5b6fe573c1",
+      "artwork_sha256": "f45c4288157c151425afbe22f72659f54e39d856a2c7c4ab212ce027e644b175",
+      "vectors_sha256": "8b8e5ad87d0923a08f3c83b8ef1ce7a77d11c6ba0ec0fd6100047427e0a3cedc"
+    }
+  },
+  "export_versions": {
+    "numpy": "2.5.5",
+    "onnxruntime": "1.32.0"
+  }
+}
