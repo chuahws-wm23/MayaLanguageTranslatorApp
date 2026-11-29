@@ -15,12 +15,13 @@ import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
 
 internal data class CommunityPhoto(val jpeg: String, val preview: Bitmap)
+private const val MAX_PHOTO_EDGE = 960
 
 /** Normalize and strip camera metadata before showing or uploading the same JPEG. */
 internal fun prepareCommunityPhoto(context: Context, uri: Uri): CommunityPhoto {
     val source = GlyphImageLoader.load(context, uri)
     try {
-        val scale = minOf(1f, 960f / maxOf(source.width, source.height))
+        val scale = minOf(1f, MAX_PHOTO_EDGE.toFloat() / maxOf(source.width, source.height))
         val width = (source.width * scale).roundToInt().coerceAtLeast(25)
         val height = (source.height * scale).roundToInt().coerceAtLeast(25)
         val picture = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -48,7 +49,17 @@ internal fun prepareCommunityPhoto(context: Context, uri: Uri): CommunityPhoto {
     }
 }
 
-internal fun decodeCommunityPhoto(value: String): Bitmap? {
+internal fun decodeCommunityPhoto(value: String, previewEdge: Int = MAX_PHOTO_EDGE): Bitmap? {
     val bytes = Base64.decode(value, Base64.NO_WRAP)
-    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+    if (options.outWidth !in 1..MAX_PHOTO_EDGE || options.outHeight !in 1..MAX_PHOTO_EDGE) return null
+
+    val edge = maxOf(options.outWidth, options.outHeight)
+    options.inJustDecodeBounds = false
+    options.inSampleSize = 1
+    while (edge / (options.inSampleSize * 2) >= previewEdge) {
+        options.inSampleSize *= 2
+    }
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
 }

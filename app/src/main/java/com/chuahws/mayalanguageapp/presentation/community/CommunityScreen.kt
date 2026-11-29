@@ -1,8 +1,11 @@
 package com.chuahws.mayalanguageapp.presentation.community
 
 import android.graphics.Bitmap
+import android.text.format.DateUtils
+import android.util.LruCache
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -11,19 +14,24 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Image as PhotoIcon
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.chuahws.mayalanguageapp.data.repository.CommunityPost
 import com.chuahws.mayalanguageapp.data.repository.FirestoreCommunityRepository
@@ -56,6 +64,7 @@ internal fun CommunityScreen(repository: FirestoreCommunityRepository?, userId: 
     var pendingRemoval by remember { mutableStateOf<CommunityPost?>(null) }
     var removing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val thumbnails = remember(repository, userId) { LruCache<String, ImageBitmap>(24) }
     val activeId = questionId
     fun back() { questionId = null; message = null }
     BackHandler(enabled = activeId != null && !editor && !removing, onBack = ::back)
@@ -112,23 +121,40 @@ internal fun CommunityScreen(repository: FirestoreCommunityRepository?, userId: 
     AppGradientBackground {
         Column(Modifier.fillMaxSize()) {
             if (activeId == null) {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Maya glyph discussions", Modifier.semantics { heading() },
-                        style = MaterialTheme.typography.headlineMedium)
-                    Text("Compare readings, identify drawings, and discuss inscriptions.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Button(onClick = { editor = true; message = null }) {
-                            Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
-                            Text("Ask a question", Modifier.padding(start = 6.dp))
-                        }
-                        IconButton(onClick = { revision++ }) { Icon(Icons.Rounded.Refresh, "Refresh questions") }
-                    }
-                    CommunityNotice(message)
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Maya glyph discussions", Modifier.weight(1f).semantics { heading() },
+                        style = MaterialTheme.typography.headlineSmall)
+                    IconButton(onClick = { revision++ }) { Icon(Icons.Rounded.Refresh, "Refresh questions") }
                 }
-                CommunityPostList(repository, null, revision,
-                    onOpen = { post -> questionId = post.id; message = null }, onRemove = canRemove)
+                Column(Modifier.padding(horizontal = 20.dp)) { CommunityNotice(message) }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    CommunityPostList(repository, null, revision, bottomPadding = 92.dp) { post ->
+                        val thumbnail = if (post.hasImage) {
+                            loadForumData(post.id, revision) {
+                                thumbnails.get(post.id) ?: repository.image(post.id)?.let { encoded ->
+                                    withContext(Dispatchers.Default) {
+                                        decodeCommunityPhoto(encoded, previewEdge = 200)?.asImageBitmap()
+                                    }?.also { thumbnails.put(post.id, it) }
+                                }
+                            }?.getOrNull()
+                        } else null
+                        CommunityDiscussionCard(post, thumbnail) {
+                            questionId = post.id
+                            message = null
+                        }
+                    }
+                    ExtendedFloatingActionButton(
+                        onClick = { editor = true; message = null },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 16.dp),
+                        icon = { Icon(Icons.Rounded.Add, null) },
+                        text = { Text("Ask a question") },
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    )
+                }
             } else {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(onClick = ::back, enabled = !removing, modifier = Modifier.weight(1f)) { Text("Back to questions") }
@@ -146,7 +172,7 @@ internal fun CommunityScreen(repository: FirestoreCommunityRepository?, userId: 
                         }
                     }
                 } else key(activeId) {
-                    CommunityPostList(repository, activeId, revision, onRemove = canRemove, header = {
+                    CommunityPostList(repository, activeId, revision, header = {
                         item {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 CommunityPostCard(repository, displayedQuestion, onRemove = canRemove(displayedQuestion))
@@ -156,7 +182,7 @@ internal fun CommunityScreen(repository: FirestoreCommunityRepository?, userId: 
                                 Text("Replies", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
                             }
                         }
-                    })
+                    }) { reply -> CommunityPostCard(repository, reply, onRemove = canRemove(reply)) }
                 }
             }
         }
@@ -187,8 +213,9 @@ private fun CommunityNotice(message: String?) {
 @Composable
 private fun CommunityPostList(
     repository: FirestoreCommunityRepository, questionId: String?, revision: Int,
-    onRemove: (CommunityPost) -> (() -> Unit)?, onOpen: ((CommunityPost) -> Unit)? = null,
+    bottomPadding: Dp = 10.dp,
     header: LazyListScope.() -> Unit = {},
+    postContent: @Composable (CommunityPost) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var posts by remember { mutableStateOf<List<CommunityPost>>(emptyList()) }
@@ -216,11 +243,11 @@ private fun CommunityPostList(
         pagination?.cancelAndJoin()
         load(reset = true)
     }
-    LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+    LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         header()
         items(posts, key = CommunityPost::id) { post ->
-            CommunityPostCard(repository, post, onRemove(post), onOpen?.let { { it(post) } })
+            postContent(post)
         }
         if (loading) item { CircularProgressIndicator(Modifier.padding(4.dp)) }
         error?.let { message -> item {
@@ -228,7 +255,7 @@ private fun CommunityPostList(
             TextButton(onClick = { pagination = scope.launch { load(reset = true) } }) { Text("Retry") }
         } }
         if (!loading && error == null && posts.isEmpty()) item {
-            Text(if (questionId == null) "No published questions yet." else "No published replies yet.",
+            Text(if (questionId == null) "No questions yet." else "No replies yet.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!loading && error == null && cursor != null) item {
@@ -240,8 +267,62 @@ private fun CommunityPostList(
 }
 
 @Composable
+internal fun CommunityDiscussionCard(
+    post: CommunityPost,
+    thumbnail: ImageBitmap?,
+    onOpen: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val metadata = listOfNotNull(
+        post.authorName,
+        post.createdAt?.let {
+            DateUtils.getRelativeTimeSpanString(it.time, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString()
+        },
+    ).joinToString(" · ")
+    val shape = MaterialTheme.shapes.large
+    OutlinedCard(
+        modifier = Modifier.fillMaxWidth().clip(shape)
+            .clickable(role = Role.Button, onClickLabel = "Open discussion", onClick = onOpen),
+        shape = shape,
+        colors = CardDefaults.outlinedCardColors(containerColor = colors.surface),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(metadata, style = MaterialTheme.typography.labelMedium, color = colors.primary,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+                post.title?.let {
+                    Text(it, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Text(post.body, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (post.hasImage) Surface(
+                modifier = Modifier.size(66.dp),
+                shape = MaterialTheme.shapes.medium,
+                color = colors.surfaceVariant,
+            ) {
+                if (thumbnail != null) {
+                    Image(thumbnail, "Attached glyph photo", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                } else {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.PhotoIcon, "Photo attachment", tint = colors.onSurfaceVariant)
+                    }
+                }
+            } else {
+                Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(18.dp), tint = colors.primary)
+            }
+        }
+    }
+}
+
+@Composable
 private fun CommunityPostCard(
-    repository: FirestoreCommunityRepository, post: CommunityPost, onRemove: (() -> Unit)?, onOpen: (() -> Unit)? = null,
+    repository: FirestoreCommunityRepository, post: CommunityPost, onRemove: (() -> Unit)?,
 ) {
     val date = remember(post.createdAt) { post.createdAt?.let { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(it) } }
     val colors = MaterialTheme.colorScheme
@@ -250,21 +331,9 @@ private fun CommunityPostCard(
             Text(listOfNotNull(post.authorName, date).joinToString(" · "),
                 style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             post.title?.let { Text(it, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
-            Text(post.body, style = MaterialTheme.typography.bodyMedium,
-                maxLines = if (onOpen == null) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis)
-            if (post.hasImage) {
-                if (onOpen != null) Text("Glyph photo attached", style = MaterialTheme.typography.labelLarge, color = colors.primary)
-                else CommunityImage(repository, post.id)
-            }
-            if (onOpen != null || onRemove != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    onOpen?.let { TextButton(onClick = it) {
-                        Text("Open discussion")
-                        Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.padding(start = 6.dp).size(20.dp))
-                    } }
-                    onRemove?.let { TextButton(onClick = it) { Text(if (post.title == null) "Remove reply" else "Remove question") } }
-                }
-            }
+            Text(post.body, style = MaterialTheme.typography.bodyMedium)
+            if (post.hasImage) CommunityImage(repository, post.id)
+            onRemove?.let { TextButton(onClick = it) { Text(if (post.title == null) "Remove reply" else "Remove question") } }
         }
     }
 }
