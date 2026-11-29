@@ -160,9 +160,9 @@ internal fun CommunityEditor(
                     throw cancelled
                 } catch (failure: FirebaseFunctionsException) {
                     message = when (failure.code) {
-                        FirebaseFunctionsException.Code.INVALID_ARGUMENT, FirebaseFunctionsException.Code.NOT_FOUND,
-                        FirebaseFunctionsException.Code.PERMISSION_DENIED, FirebaseFunctionsException.Code.RESOURCE_EXHAUSTED,
-                        FirebaseFunctionsException.Code.ALREADY_EXISTS ->
+                        FirebaseFunctionsException.Code.NOT_FOUND -> communityNotFoundMessage(failure.message)
+                        FirebaseFunctionsException.Code.INVALID_ARGUMENT, FirebaseFunctionsException.Code.PERMISSION_DENIED,
+                        FirebaseFunctionsException.Code.RESOURCE_EXHAUSTED, FirebaseFunctionsException.Code.ALREADY_EXISTS ->
                             failure.message ?: "Check the submission and try again."
                         else -> "The moderation service is unavailable. Your draft is still here."
                     }
@@ -179,3 +179,7 @@ internal fun CommunityEditor(
         }
     }
 }
+
+internal fun communityNotFoundMessage(reason: String?): String =
+    reason?.takeUnless { it.isBlank() || it.equals("NOT_FOUND", ignoreCase = true) }
+        ?: "Forum posting is unavailable right now. Your draft is still here."
