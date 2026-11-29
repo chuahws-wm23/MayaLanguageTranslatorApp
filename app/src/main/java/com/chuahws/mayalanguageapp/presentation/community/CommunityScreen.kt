@@ -26,7 +26,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.chuahws.mayalanguageapp.data.repository.CommunityPost
-import com.chuahws.mayalanguageapp.data.repository.CommunitySubmission
 import com.chuahws.mayalanguageapp.data.repository.FirestoreCommunityRepository
 import com.chuahws.mayalanguageapp.presentation.components.AppGradientBackground
 import com.chuahws.mayalanguageapp.presentation.components.EmptyStatePanel
@@ -51,7 +50,6 @@ internal fun CommunityScreen(repository: FirestoreCommunityRepository?, userId: 
         return
     }
     var questionId by rememberSaveable { mutableStateOf<String?>(null) }
-    var mine by rememberSaveable { mutableStateOf(false) }
     var editor by rememberSaveable { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
     var message by rememberSaveable { mutableStateOf<String?>(null) }
@@ -70,11 +68,10 @@ internal fun CommunityScreen(repository: FirestoreCommunityRepository?, userId: 
             CommunityEditor(
                 replyTo = displayedQuestion?.title,
                 onClose = { editor = false },
-                onSubmit = { id, title, body, photo -> repository.submit(id, activeId, title, body, photo) },
-                onAccepted = { decision ->
+                onPublish = { id, title, body, photo -> repository.publish(userId, id, activeId, title, body, photo) },
+                onPublished = {
                     editor = false
-                    message = if (decision.status == "pending") "Sent for review. Follow its status in My submissions."
-                    else "Published to the forum."
+                    message = if (activeId == null) "Question posted." else "Reply posted."
                     revision++
                 },
             )
@@ -126,16 +123,11 @@ internal fun CommunityScreen(repository: FirestoreCommunityRepository?, userId: 
                             Icon(Icons.Rounded.Add, null, Modifier.size(18.dp))
                             Text("Ask a question", Modifier.padding(start = 6.dp))
                         }
-                        IconButton(onClick = { revision++ }) { Icon(Icons.Rounded.Refresh, "Refresh questions and submissions") }
-                    }
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        SegmentedButton(!mine, { mine = false }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Questions") }
-                        SegmentedButton(mine, { mine = true }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("My submissions") }
+                        IconButton(onClick = { revision++ }) { Icon(Icons.Rounded.Refresh, "Refresh questions") }
                     }
                     CommunityNotice(message)
                 }
-                if (mine) MySubmissions(repository, userId, revision, onOpen = { id -> questionId = id; message = null })
-                else CommunityPostList(repository, null, revision,
+                CommunityPostList(repository, null, revision,
                     onOpen = { post -> questionId = post.id; message = null }, onRemove = canRemove)
             } else {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -189,37 +181,6 @@ private fun CommunityNotice(message: String?) {
     if (message == null) return
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.medium) {
         Text(message, Modifier.fillMaxWidth().padding(10.dp).semantics { liveRegion = LiveRegionMode.Polite })
-    }
-}
-
-@Composable
-private fun MySubmissions(repository: FirestoreCommunityRepository, userId: String, revision: Int, onOpen: (String) -> Unit) {
-    val response = loadForumData(userId, revision) { repository.submissions(userId) }
-    val submissions = response?.getOrNull().orEmpty()
-    LazyColumn(contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        when {
-            response == null -> item { CircularProgressIndicator() }
-            response.isFailure -> item { Text("Couldn’t load your submissions. Tap Refresh to try again.") }
-            submissions.isEmpty() -> item { Text("Your recent questions, replies, and moderation decisions will appear here.") }
-        }
-        items(submissions, key = CommunitySubmission::id) { item ->
-            val status = when (item.decision.status) {
-                "approved" -> "Published"
-                "rejected" -> "Rejected"
-                else -> "In review"
-            }
-            val accent = if (item.decision.status == "rejected") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-            val published = item.decision.postId
-            OutlinedCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(status, style = MaterialTheme.typography.labelLarge, color = accent)
-                    Text(item.title, style = MaterialTheme.typography.titleMedium)
-                    Text(item.decision.reason, style = MaterialTheme.typography.bodyMedium)
-                    if (published != null) TextButton(onClick = { onOpen(item.questionId ?: published) }) { Text("Open discussion") }
-                }
-            }
-        }
     }
 }
 

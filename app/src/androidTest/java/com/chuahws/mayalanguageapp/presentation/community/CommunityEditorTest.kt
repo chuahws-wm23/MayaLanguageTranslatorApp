@@ -20,7 +20,6 @@ import androidx.core.content.FileProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.chuahws.mayalanguageapp.data.repository.COMMUNITY_IMAGE_LIMIT
-import com.chuahws.mayalanguageapp.data.repository.CommunityDecision
 import com.chuahws.mayalanguageapp.presentation.theme.MayaTranslateTheme
 import org.junit.Assert.*
 import org.junit.Rule
@@ -34,7 +33,7 @@ class CommunityEditorTest {
 
     private fun field(name: String) = compose.onNode(hasText(name) and hasSetTextAction())
 
-    @Test fun previewRejectAndResubmitAQuestionWithoutTheOptionalPhoto() {
+    @Test fun previewRetryAndPostAQuestionWithoutTheOptionalPhoto() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val directory = File(context.cacheDir, "images").apply { mkdirs() }
         val image = File.createTempFile("community-photo-", ".png", directory)
@@ -53,23 +52,22 @@ class CommunityEditorTest {
             }
         }
         val sentImages = mutableListOf<String?>()
-        var final: CommunityDecision? = null
+        var published = false
         try {
             compose.setContent {
                 MayaTranslateTheme {
                     CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
                         CommunityEditor(replyTo = null, onClose = {},
-                            onSubmit = { _, title, details, photo ->
+                            onPublish = { _, title, details, photo ->
                                 assertEquals("How was the fire glyph used?", title)
                                 assertEquals("Where does this glyph appear?", details)
                                 sentImages += photo
-                                if (photo != null) CommunityDecision("rejected", "The photo does not show Maya glyphs.", null)
-                                else CommunityDecision("pending", "A reviewer will check the reading.", null)
-                            }, onAccepted = { final = it })
+                                if (photo != null) throw IllegalStateException("Simulated connection failure")
+                            }, onPublished = { published = true })
                     }
                 }
             }
-            compose.onNodeWithText("Submit for review").assertIsNotEnabled()
+            compose.onNodeWithText("Post question").assertIsNotEnabled()
             field("Question title").performScrollTo().performTextReplacement("How was the fire glyph used?")
             field("Details").performScrollTo().performTextReplacement("Where does this glyph appear?")
             compose.onNodeWithText("Choose photo").performScrollTo().performClick()
@@ -81,10 +79,10 @@ class CommunityEditorTest {
             File(screenshots, "forum-photo-preview.png").outputStream().use {
                 compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
             }
-            compose.onNodeWithText("Submit for review").assertIsEnabled().performClick()
-            compose.onNodeWithText("The photo does not show Maya glyphs.").assertIsDisplayed()
+            compose.onNodeWithText("Post question").assertIsEnabled().performClick()
+            compose.onNodeWithText("Couldn’t post right now. Check your connection and try again. Your draft is still here.").assertIsDisplayed()
             field("Question title").assertTextContains("How was the fire glyph used?")
-            assertNull(final)
+            assertFalse(published)
             val encoded = requireNotNull(sentImages.single())
             val uploaded = Base64.decode(encoded, Base64.NO_WRAP)
             assertTrue(uploaded.size <= COMMUNITY_IMAGE_LIMIT)
@@ -92,9 +90,9 @@ class CommunityEditorTest {
             assertEquals(0xd8, uploaded[1].toInt() and 255)
             compose.onNodeWithText("Remove").performScrollTo().performClick()
             compose.onNodeWithContentDescription("Selected Maya glyph photo").assertDoesNotExist()
-            compose.onNodeWithText("Submit for review").performClick()
+            compose.onNodeWithText("Post question").performClick()
             compose.runOnIdle {
-                assertEquals("pending", final?.status)
+                assertTrue(published)
                 assertEquals(2, sentImages.size)
                 assertNull(sentImages[1])
             }

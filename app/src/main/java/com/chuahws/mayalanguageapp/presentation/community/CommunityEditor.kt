@@ -45,10 +45,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.chuahws.mayalanguageapp.data.repository.CommunityDecision
+import com.chuahws.mayalanguageapp.data.repository.CommunityThreadMissing
 import com.chuahws.mayalanguageapp.data.repository.POST_BODY_LIMIT
 import com.chuahws.mayalanguageapp.data.repository.QUESTION_TITLE_LIMIT
-import com.google.firebase.functions.FirebaseFunctionsException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -59,8 +58,8 @@ import java.util.UUID
 internal fun CommunityEditor(
     replyTo: String?,
     onClose: () -> Unit,
-    onSubmit: suspend (String, String, String, String?) -> CommunityDecision,
-    onAccepted: (CommunityDecision) -> Unit,
+    onPublish: suspend (String, String, String, String?) -> Unit,
+    onPublished: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -68,7 +67,7 @@ internal fun CommunityEditor(
     var title by rememberSaveable { mutableStateOf("") }
     var body by rememberSaveable { mutableStateOf("") }
     var imageUri by rememberSaveable { mutableStateOf<String?>(null) }
-    var requestId by rememberSaveable(title, body, imageUri) { mutableStateOf(UUID.randomUUID().toString()) }
+    val requestId by rememberSaveable(title, body, imageUri) { mutableStateOf(UUID.randomUUID().toString()) }
     var photo by remember(imageUri) { mutableStateOf<CommunityPhoto?>(null) }
     var photoLoading by remember(imageUri) { mutableStateOf(imageUri != null) }
     var photoError by remember(imageUri) { mutableStateOf<String?>(null) }
@@ -134,7 +133,7 @@ internal fun CommunityEditor(
                         Text("Remove")
                     }
                 }
-                Text("Photos are checked for relevance and shown to other members if approved.",
+                Text("Attach a Maya glyph photo or drawing. Other signed-in members can see it after you post.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
@@ -151,23 +150,14 @@ internal fun CommunityEditor(
             message = null
             scope.launch {
                 try {
-                    val decision = onSubmit(requestId, title.trim(), body.trim(), photo?.jpeg)
-                    if (decision.status == "rejected") {
-                        message = decision.reason
-                        requestId = UUID.randomUUID().toString()
-                    } else onAccepted(decision)
+                    onPublish(requestId, title.trim(), body.trim(), photo?.jpeg)
+                    onPublished()
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (failure: FirebaseFunctionsException) {
-                    message = when (failure.code) {
-                        FirebaseFunctionsException.Code.NOT_FOUND -> communityNotFoundMessage(failure.message)
-                        FirebaseFunctionsException.Code.INVALID_ARGUMENT, FirebaseFunctionsException.Code.PERMISSION_DENIED,
-                        FirebaseFunctionsException.Code.RESOURCE_EXHAUSTED, FirebaseFunctionsException.Code.ALREADY_EXISTS ->
-                            failure.message ?: "Check the submission and try again."
-                        else -> "The moderation service is unavailable. Your draft is still here."
-                    }
+                } catch (_: CommunityThreadMissing) {
+                    message = "This discussion is no longer available. Your reply is still here."
                 } catch (_: Exception) {
-                    message = "We couldn’t submit your post. Your draft is still here."
+                    message = "Couldn’t post right now. Check your connection and try again. Your draft is still here."
                 } finally {
                     posting = false
                 }
@@ -175,11 +165,7 @@ internal fun CommunityEditor(
         }, enabled = !posting && !photoLoading && (imageUri == null || photo != null) &&
             body.isNotBlank() && (isReply || title.isNotBlank()),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
-            Text(if (posting) "Checking submission…" else "Submit for review")
+            Text(if (posting) "Posting…" else if (isReply) "Post reply" else "Post question")
         }
     }
 }
-
-internal fun communityNotFoundMessage(reason: String?): String =
-    reason?.takeUnless { it.isBlank() || it.equals("NOT_FOUND", ignoreCase = true) }
-        ?: "Forum posting is unavailable right now. Your draft is still here."

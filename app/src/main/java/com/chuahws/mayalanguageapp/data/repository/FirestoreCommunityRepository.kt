@@ -4,7 +4,7 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
-import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.firestore.FieldValue
 import kotlinx.coroutines.tasks.await
 import java.util.Date
 
@@ -28,58 +28,65 @@ internal data class CommunityPage(
     val next: DocumentSnapshot?,
 )
 
-internal data class CommunityDecision(val status: String, val reason: String, val postId: String?)
-internal data class CommunitySubmission(
-    val id: String,
-    val title: String,
-    val questionId: String?,
-    val decision: CommunityDecision,
-)
+internal class CommunityThreadMissing : Exception()
 
 internal class FirestoreCommunityRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
-    private val functions: FirebaseFunctions = FirebaseFunctions.getInstance("us-central1"),
 ) {
     private val questions = firestore.collection("communityQuestions")
+    private val images = firestore.collection("communityQuestionImages")
+    private val removals = firestore.collection("communityQuestionRemovals")
 
     suspend fun question(id: String): CommunityPost? =
         questions.document(id).get(Source.SERVER).await().toPost()
 
     suspend fun page(questionId: String?, after: DocumentSnapshot?): CommunityPage {
         val posts = if (questionId == null) questions else questions.document(questionId).collection("replies")
-        val ordered = posts.whereEqualTo("moderationStatus", "approved")
-            .orderBy("createdAt", Query.Direction.DESCENDING).limit(PAGE_SIZE)
+        val ordered = posts.orderBy("createdAt", Query.Direction.DESCENDING).limit(PAGE_SIZE)
         val documents = (after?.let(ordered::startAfter) ?: ordered).get(Source.SERVER).await().documents
         return CommunityPage(documents.mapNotNull(DocumentSnapshot::toPost),
             documents.lastOrNull().takeIf { documents.size == PAGE_SIZE.toInt() })
     }
 
-    suspend fun submissions(userId: String): List<CommunitySubmission> =
-        firestore.collection("communitySubmissions").document(userId).collection("items")
-            .orderBy("createdAt", Query.Direction.DESCENDING).limit(PAGE_SIZE)
-            .get(Source.SERVER).await().documents.mapNotNull { doc ->
-                CommunitySubmission(doc.id, doc.getString("title") ?: return@mapNotNull null,
-                    doc.getString("questionId"), CommunityDecision(doc.getString("status") ?: return@mapNotNull null,
-                        doc.getString("reason").orEmpty(), doc.getString("postId")))
-            }
-
     suspend fun image(questionId: String): String? =
-        firestore.collection("communityQuestionImages").document(questionId).get(Source.SERVER).await()
-            .getString("jpeg")
+        images.document(questionId).get(Source.SERVER).await().getString("jpeg")
 
-    suspend fun submit(
+    suspend fun publish(
+        userId: String,
         requestId: String,
         questionId: String?,
         title: String,
         body: String,
         image: String?,
-    ): CommunityDecision {
-        val data = functions.getHttpsCallable("submitCommunityPost").call(
-            mapOf("requestId" to requestId, "questionId" to questionId, "title" to title, "body" to body, "image" to image)
-        ).await().data as? Map<*, *> ?: error("Missing moderation decision")
-        val status = data["status"] as? String ?: error("Missing moderation status")
-        require(status in setOf("approved", "pending", "rejected"))
-        return CommunityDecision(status, data["reason"] as? String ?: error("Missing explanation"), data["postId"] as? String)
+    ) {
+        val question = questionId?.let(questions::document)
+        val destination = (question?.collection("replies") ?: questions).document(requestId)
+        val profile = firestore.collection("users").document(userId)
+        val published = firestore.runTransaction { transaction ->
+            if (question != null && !transaction.get(question).exists()) {
+                return@runTransaction false
+            }
+            val existing = transaction.get(destination)
+            if (existing.exists()) {
+                check(existing.getString("authorId") == userId)
+                return@runTransaction true
+            }
+            val name = transaction.get(profile).get("displayName") as? String
+            val post = mutableMapOf<String, Any>(
+                "authorId" to userId,
+                "authorName" to (name?.takeIf { it.length in 1..80 } ?: "Community member"),
+                "body" to body,
+                "createdAt" to FieldValue.serverTimestamp(),
+            )
+            if (question == null) {
+                post["title"] = title
+                post["hasImage"] = image != null
+                if (image != null) transaction.set(images.document(requestId), mapOf("jpeg" to image))
+            }
+            transaction.set(destination, post)
+            true
+        }.await()
+        if (!published) throw CommunityThreadMissing()
     }
 
     suspend fun remove(questionId: String, replyId: String? = null, hasImage: Boolean = false) {
@@ -88,7 +95,8 @@ internal class FirestoreCommunityRepository(
         if (replyId != null) batch.delete(question.collection("replies").document(replyId))
         else {
             batch.delete(question)
-            if (hasImage) batch.delete(firestore.collection("communityQuestionImages").document(questionId))
+            batch.set(removals.document(questionId), mapOf("removedAt" to FieldValue.serverTimestamp()))
+            if (hasImage) batch.delete(images.document(questionId))
         }
         batch.commit().await()
     }

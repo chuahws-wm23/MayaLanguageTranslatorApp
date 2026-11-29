@@ -24,7 +24,7 @@ The fyp-development branch contains the application flow:
 - saved vocabulary
 - usage analytics
 - profile editing
-- moderated Community Q&A for Maya glyph questions, replies and optional photos
+- Community Q&A for Maya glyph questions, replies and optional photos
 - Firebase Authentication and Cloud Firestore repositories
 - development-mode repositories for testing before Firebase setup
 
@@ -106,7 +106,7 @@ The application expects:
 - analytics
 - communityQuestions and their `replies` subcollections
 - communityQuestionImages
-- communitySubmissions and their private `items` subcollections
+- communityQuestionRemovals
 
 Security rules are included in firestore.rules.
 
@@ -147,28 +147,16 @@ python dataset/scripts/evaluate_dictionary.py dataset/processed/maya_english_dic
 
 A GitHub Actions workflow builds and validates the public Kaikki dataset and publishes the processed CSV as a workflow artifact. It does not establish glyph-recognition accuracy.
 
-### Moderated Community Q&A
+### Community Q&A on Firebase Spark
 
-Only approved questions, approved replies, and their approved attachments are visible in the forum. The Android app sends text and any optional JPEG to the authenticated `submitCommunityPost` Cloud Function. The function checks text against the discussion, checks the picture separately when present, and queues uncertain or unavailable decisions for private review. Users can see their decisions in **My submissions**.
+Signed-in members can post questions and replies immediately. The question form accepts an optional compressed JPEG and previews it before posting. The forum is for Maya glyph discussions. Relevance is not automatically screened.
 
-To enable the forum on an existing Firebase project with Functions billing enabled, set the Gemini API key as a Firebase secret, then deploy the function, rules, and indexes to the same project identified by `app/google-services.json`.
-
-```sh
-firebase functions:secrets:set GEMINI_API_KEY --project PROJECT_ID
-firebase deploy --only functions:submitCommunityPost,firestore:rules,firestore:indexes --project PROJECT_ID
-```
-
-The default moderation model is `gemini-2.5-flash`. Set `MAYA_MODERATION_MODEL` in the Functions environment if the project uses another Gemini model that supports image input and structured JSON output.
-
-Publish the new Android build after the indexes are ready. The updated Android client queries approved posts and submits through the function. Existing posts from the earlier board are hidden until reviewed. A maintainer with Application Default Credentials for the project can queue them, inspect text and an optional local JPEG, and record decisions without an in-app admin section.
+Use the same project ID as in `app/google-services.json`. Deploy the Firestore rules with the Firebase CLI, or paste `firestore.rules` into **Firestore Database → Rules** and click **Publish**.
 
 ```sh
-npm --prefix functions ci
-npm --prefix functions run review -- PROJECT_ID queue-legacy
-npm --prefix functions run review -- PROJECT_ID list
-npm --prefix functions run review -- PROJECT_ID show SUBMISSION_ID review-image.jpg
-npm --prefix functions run review -- PROJECT_ID approve SUBMISSION_ID
-npm --prefix functions run review -- PROJECT_ID reject SUBMISSION_ID "Explain which part is unrelated."
+firebase deploy --only firestore:rules --project PROJECT_ID
 ```
 
-Review a question before its legacy replies. Only request a local JPEG path when an attachment is present. For development, run `npm --prefix functions test` for the ingestion and moderation decision tests, and `npm --prefix validation/firebase test` for Auth and Firestore emulator tests. These tests use controlled model responses.
+This forum uses Firebase Authentication and Cloud Firestore. No function, storage bucket or API key is required. The normal Spark Firestore quotas apply. Existing public questions and replies remain readable. Previously queued submissions, if any, stay private.
+
+Run `npm --prefix validation/firebase test` to exercise posting, attachments, and ownership checks with the Firebase emulators.

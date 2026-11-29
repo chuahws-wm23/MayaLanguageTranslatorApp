@@ -81,34 +81,83 @@ service cloud.firestore {
       return request.query.limit != null && request.query.limit > 0 && request.query.limit <= 20;
     }
 
-    function approvedQuestion(questionId) {
-      return get(/databases/$(database)/documents/communityQuestions/$(questionId)).data.moderationStatus == "approved";
+    function forumQuestion(questionId) {
+      return /databases/$(database)/documents/communityQuestions/$(questionId);
+    }
+
+    function forumImage(questionId) {
+      return /databases/$(database)/documents/communityQuestionImages/$(questionId);
+    }
+
+    function forumRemoval(questionId) {
+      return /databases/$(database)/documents/communityQuestionRemovals/$(questionId);
+    }
+
+    function forumText(value, maxLength) {
+      return value is string && value.size() <= maxLength && value.matches('(?s).*\\S.*');
+    }
+
+    function validForumPost(post) {
+      let name = get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('displayName', '');
+      return post.authorId == request.auth.uid
+        && post.authorName == (name is string && name.size() > 0 && name.size() <= 80 ? name : "Community member")
+        && forumText(post.body, 2000)
+        && post.createdAt == request.time;
+    }
+
+    function canRemoveForumPost(post) {
+      return post.authorId == request.auth.uid || isAdmin();
     }
 
     match /communityQuestions/{questionId} {
-      allow get: if isActiveUser() && (!exists(/databases/$(database)/documents/communityQuestions/$(questionId))
-        || resource.data.moderationStatus == "approved");
-      allow list: if isActiveUser() && communityPageRequested() && resource.data.moderationStatus == "approved";
-      allow delete: if isActiveUser() && (resource.data.authorId == request.auth.uid || isAdmin());
+      allow get: if isActiveUser();
+      allow list: if isActiveUser() && communityPageRequested();
+      allow create: if isActiveUser()
+        && questionId.matches('[a-f0-9-]{36}')
+        && !exists(forumRemoval(questionId))
+        && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'body', 'createdAt', 'title', 'hasImage'])
+        && validForumPost(request.resource.data)
+        && forumText(request.resource.data.title, 120)
+        && request.resource.data.hasImage is bool
+        && request.resource.data.hasImage == existsAfter(forumImage(questionId));
+      allow delete: if isActiveUser()
+        && canRemoveForumPost(resource.data)
+        && !existsAfter(forumImage(questionId))
+        && existsAfter(forumRemoval(questionId));
 
       match /replies/{replyId} {
-        allow get: if isActiveUser() && approvedQuestion(questionId) && resource.data.moderationStatus == "approved";
-        allow list: if isActiveUser() && approvedQuestion(questionId) && communityPageRequested()
-          && resource.data.moderationStatus == "approved";
-        allow delete: if isActiveUser() && ((approvedQuestion(questionId) && resource.data.authorId == request.auth.uid) || isAdmin());
+        allow get: if isActiveUser() && exists(forumQuestion(questionId));
+        allow list: if isActiveUser() && exists(forumQuestion(questionId)) && communityPageRequested();
+        allow create: if isActiveUser() && exists(forumQuestion(questionId)) && existsAfter(forumQuestion(questionId))
+          && replyId.matches('[a-f0-9-]{36}')
+          && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'body', 'createdAt'])
+          && validForumPost(request.resource.data);
+        allow delete: if isActiveUser() && exists(forumQuestion(questionId)) && canRemoveForumPost(resource.data);
       }
     }
 
     match /communityQuestionImages/{questionId} {
-      allow get: if isActiveUser() && approvedQuestion(questionId);
+      allow get: if isActiveUser() && exists(forumQuestion(questionId));
+      allow create: if isActiveUser()
+        && !exists(forumQuestion(questionId))
+        && existsAfter(forumQuestion(questionId))
+        && getAfter(forumQuestion(questionId)).data.authorId == request.auth.uid
+        && getAfter(forumQuestion(questionId)).data.hasImage == true
+        && request.resource.data.keys().hasOnly(['jpeg'])
+        && request.resource.data.jpeg is string
+        && request.resource.data.jpeg.size() <= 373336
+        && request.resource.data.jpeg.matches('/9j/[A-Za-z0-9+/]*={0,2}');
       allow delete: if isActiveUser()
-        && (get(/databases/$(database)/documents/communityQuestions/$(questionId)).data.authorId == request.auth.uid
-          || isAdmin());
+        && canRemoveForumPost(get(forumQuestion(questionId)).data)
+        && !existsAfter(forumQuestion(questionId));
     }
 
-    match /communitySubmissions/{userId}/items/{submissionId} {
-      allow get: if owns(userId) && isActiveUser();
-      allow list: if owns(userId) && isActiveUser() && communityPageRequested();
+    match /communityQuestionRemovals/{questionId} {
+      allow create: if isActiveUser()
+        && canRemoveForumPost(get(forumQuestion(questionId)).data)
+        && !existsAfter(forumQuestion(questionId))
+        && request.resource.data.keys().hasOnly(['removedAt'])
+        && request.resource.data.removedAt == request.time;
     }
 
     match /{document=**} {
