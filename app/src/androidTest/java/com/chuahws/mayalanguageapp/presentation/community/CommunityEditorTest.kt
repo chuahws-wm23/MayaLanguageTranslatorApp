@@ -57,7 +57,7 @@ class CommunityEditorTest {
             compose.setContent {
                 MayaTranslateTheme {
                     CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
-                        CommunityEditor(replyTo = null, onClose = {},
+                        CommunityEditor(commentOn = null, onClose = {},
                             onPublish = { _, title, details, photo ->
                                 assertEquals("How was the fire glyph used?", title)
                                 assertEquals("Where does this glyph appear?", details)

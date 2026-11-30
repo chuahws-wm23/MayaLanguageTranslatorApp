@@ -24,7 +24,7 @@ The fyp-development branch contains the application flow:
 - saved vocabulary
 - usage analytics
 - profile editing
-- Community Q&A for Maya glyph questions, replies and optional photos
+- Community Q&A for Maya glyph questions, comments, likes and optional photos
 - Firebase Authentication and Cloud Firestore repositories
 - development-mode repositories for testing before Firebase setup
 
@@ -104,7 +104,7 @@ The application expects:
 - translations
 - savedVocabulary
 - analytics
-- communityQuestions and their `replies` subcollections
+- communityQuestions and their `replies` and `likes` subcollections
 - communityQuestionImages
 - communityQuestionRemovals
 
@@ -149,7 +149,7 @@ A GitHub Actions workflow builds and validates the public Kaikki dataset and pub
 
 ### Community Q&A on Firebase Spark
 
-Signed-in members can post questions and replies immediately. The question form accepts an optional compressed JPEG and previews it before posting. The forum is for Maya glyph discussions. Relevance is not automatically screened.
+Signed-in members can post questions and comments immediately. Each member can like or unlike a question, and the discussion shows the total. The question form accepts an optional compressed JPEG and previews it before posting. The forum is for Maya glyph discussions. Relevance is not automatically screened.
 
 Use the same project ID as in `app/google-services.json`. Deploy the Firestore rules with the Firebase CLI, or paste `firestore.rules` into **Firestore Database → Rules** and click **Publish**.
 
@@ -157,6 +157,6 @@ Use the same project ID as in `app/google-services.json`. Deploy the Firestore r
 firebase deploy --only firestore:rules --project PROJECT_ID
 ```
 
-This forum uses Firebase Authentication and Cloud Firestore. No function, storage bucket or API key is required. The normal Spark Firestore quotas apply. Existing public questions and replies remain readable. Previously queued submissions, if any, stay private.
+This forum uses Firebase Authentication and Cloud Firestore. No function, storage bucket or API key is required. The normal Spark Firestore quotas apply. Existing public questions and replies remain readable as discussions and comments. Previously queued submissions, if any, stay private.
 
 Run `npm --prefix validation/firebase test` to exercise posting, attachments, and ownership checks with the Firebase emulators.

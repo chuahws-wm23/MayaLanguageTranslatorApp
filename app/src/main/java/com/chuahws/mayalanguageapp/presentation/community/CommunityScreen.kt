@@ -11,8 +11,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Image as PhotoIcon
 import androidx.compose.material.icons.rounded.Refresh
@@ -30,6 +33,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -75,12 +79,12 @@ internal fun CommunityScreen(repository: FirestoreCommunityRepository?, userId: 
     if (editor && (activeId == null || displayedQuestion != null)) {
         AppGradientBackground {
             CommunityEditor(
-                replyTo = displayedQuestion?.title,
+                commentOn = displayedQuestion?.title,
                 onClose = { editor = false },
                 onPublish = { id, title, body, photo -> repository.publish(userId, id, activeId, title, body, photo) },
                 onPublished = {
                     editor = false
-                    message = if (activeId == null) "Question posted." else "Reply posted."
+                    message = if (activeId == null) "Question posted." else "Comment posted."
                     revision++
                 },
             )
@@ -90,8 +94,8 @@ internal fun CommunityScreen(repository: FirestoreCommunityRepository?, userId: 
 
     pendingRemoval?.let { post ->
         AlertDialog(onDismissRequest = { if (!removing) pendingRemoval = null },
-            title = { Text(if (post.title == null) "Remove this reply?" else "Remove this question?") },
-            text = { Text(if (post.title == null) "The reply will leave the discussion." else "The question and its replies will leave the board.") },
+            title = { Text(if (post.title == null) "Remove this comment?" else "Remove this question?") },
+            text = { Text(if (post.title == null) "The comment will leave the discussion." else "The question and its comments will leave the board.") },
             dismissButton = { TextButton(onClick = { pendingRemoval = null }, enabled = !removing) { Text("Cancel") } },
             confirmButton = {
                 TextButton(enabled = !removing, onClick = {
@@ -156,10 +160,7 @@ internal fun CommunityScreen(repository: FirestoreCommunityRepository?, userId: 
                     )
                 }
             } else {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = ::back, enabled = !removing, modifier = Modifier.weight(1f)) { Text("Back to questions") }
-                    IconButton(onClick = { revision++ }) { Icon(Icons.Rounded.Refresh, "Refresh discussion") }
-                }
+                DiscussionToolbar(onBack = ::back, onRefresh = { revision++ }, enabled = !removing)
                 if (displayedQuestion == null) {
                     Column(Modifier.padding(20.dp)) {
                         when {
@@ -172,18 +173,130 @@ internal fun CommunityScreen(repository: FirestoreCommunityRepository?, userId: 
                         }
                     }
                 } else key(activeId) {
-                    CommunityPostList(repository, activeId, revision, header = {
-                        item {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                CommunityPostCard(repository, displayedQuestion, onRemove = canRemove(displayedQuestion))
-                                Button(onClick = { editor = true; message = null }) { Text("Write a reply") }
-                                CommunityNotice(message)
-                                HorizontalDivider()
-                                Text("Replies", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        CommunityPostList(repository, activeId, revision, header = {
+                            item {
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    CommunityPostCard(repository, displayedQuestion, onRemove = canRemove(displayedQuestion))
+                                    CommunityNotice(message)
+                                    HorizontalDivider()
+                                    Text("Comments", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                                }
                             }
-                        }
-                    }) { reply -> CommunityPostCard(repository, reply, onRemove = canRemove(reply)) }
+                        }) { comment -> CommunityPostCard(repository, comment, onRemove = canRemove(comment)) }
+                    }
+                    DiscussionInteractions(repository, activeId, userId, displayedQuestion.likeCount, revision,
+                        onComment = { editor = true; message = null })
                 }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DiscussionToolbar(onBack: () -> Unit, onRefresh: () -> Unit, enabled: Boolean) {
+    Surface {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(onClick = onBack, enabled = enabled) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Back to forum")
+            }
+            Spacer(Modifier.weight(1f))
+            IconButton(onClick = onRefresh, enabled = enabled) {
+                Icon(Icons.Rounded.Refresh, "Refresh discussion")
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiscussionInteractions(
+    repository: FirestoreCommunityRepository,
+    questionId: String,
+    userId: String,
+    initialLikeCount: Long,
+    revision: Int,
+    onComment: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var liked by remember(questionId, userId) { mutableStateOf<Boolean?>(null) }
+    var likeCount by remember(questionId, initialLikeCount) { mutableLongStateOf(initialLikeCount) }
+    var loading by remember { mutableStateOf(true) }
+    var updating by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(repository, questionId, userId, revision) {
+        loading = true
+        error = null
+        try {
+            liked = repository.isLiked(questionId, userId)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            error = "Couldn’t load your like. Refresh the discussion to try again."
+        } finally {
+            loading = false
+        }
+    }
+    DiscussionActionBar(liked, likeCount, canLike = !loading && !updating && liked != null, error = error,
+        onLike = {
+            val next = liked != true
+            updating = true
+            error = null
+            scope.launch {
+                try {
+                    likeCount = repository.setLiked(questionId, userId, next)
+                    liked = next
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    error = "Couldn’t update your like. Try again."
+                } finally {
+                    updating = false
+                }
+            }
+        }, onComment = onComment)
+}
+
+@Composable
+internal fun DiscussionActionBar(
+    liked: Boolean?,
+    likeCount: Long,
+    canLike: Boolean,
+    error: String?,
+    onLike: () -> Unit,
+    onComment: () -> Unit,
+) {
+    Surface(tonalElevation = 2.dp) {
+        Column {
+            HorizontalDivider()
+            error?.let {
+                Text(it, Modifier.padding(horizontal = 20.dp).padding(top = 8.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                OutlinedButton(onClick = onLike, enabled = canLike,
+                    modifier = Modifier.semantics {
+                        stateDescription = if (liked == true) "Liked" else "Not liked"
+                    }) {
+                    Icon(if (liked == true) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (liked == true) "Liked" else "Like")
+                    if (likeCount > 0) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(likeCount.toString(), style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                Button(onClick = onComment, modifier = Modifier.weight(1f)) { Text("Add comment") }
             }
         }
     }
@@ -255,12 +368,12 @@ private fun CommunityPostList(
             TextButton(onClick = { pagination = scope.launch { load(reset = true) } }) { Text("Retry") }
         } }
         if (!loading && error == null && posts.isEmpty()) item {
-            Text(if (questionId == null) "No questions yet." else "No replies yet.",
+            Text(if (questionId == null) "No questions yet." else "No comments yet.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!loading && error == null && cursor != null) item {
             TextButton(onClick = { pagination = scope.launch { load(reset = false) } }) {
-                Text(if (questionId == null) "Older questions" else "Older replies")
+                Text(if (questionId == null) "Older questions" else "Older comments")
             }
         }
     }
@@ -333,7 +446,7 @@ private fun CommunityPostCard(
             post.title?.let { Text(it, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge) }
             Text(post.body, style = MaterialTheme.typography.bodyMedium)
             if (post.hasImage) CommunityImage(repository, post.id)
-            onRemove?.let { TextButton(onClick = it) { Text(if (post.title == null) "Remove reply" else "Remove question") } }
+            onRemove?.let { TextButton(onClick = it) { Text(if (post.title == null) "Remove comment" else "Remove question") } }
         }
     }
 }

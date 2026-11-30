@@ -21,6 +21,7 @@ internal data class CommunityPost(
     val authorName: String,
     val createdAt: Date?,
     val hasImage: Boolean,
+    val likeCount: Long = 0,
 )
 
 internal data class CommunityPage(
@@ -50,6 +51,23 @@ internal class FirestoreCommunityRepository(
 
     suspend fun image(questionId: String): String? =
         images.document(questionId).get(Source.SERVER).await().getString("jpeg")
+
+    suspend fun isLiked(questionId: String, userId: String): Boolean =
+        questions.document(questionId).collection("likes").document(userId).get(Source.SERVER).await().exists()
+
+    suspend fun setLiked(questionId: String, userId: String, liked: Boolean): Long {
+        val question = questions.document(questionId)
+        val like = question.collection("likes").document(userId)
+        return firestore.runTransaction { transaction ->
+            val current = transaction.get(question).getLong("likeCount") ?: 0L
+            if (transaction.get(like).exists() == liked) return@runTransaction current
+            if (liked) transaction.set(like, mapOf("createdAt" to FieldValue.serverTimestamp()))
+            else transaction.delete(like)
+            val delta = if (liked) 1L else -1L
+            transaction.update(question, "likeCount", FieldValue.increment(delta))
+            current + delta
+        }.await()
+    }
 
     suspend fun publish(
         userId: String,
@@ -107,5 +125,5 @@ private fun DocumentSnapshot.toPost(): CommunityPost? {
     val author = getString("authorId") ?: return null
     return CommunityPost(id, getString("title"), body, author,
         getString("authorName").orEmpty().ifBlank { "Community member" },
-        getTimestamp("createdAt")?.toDate(), getBoolean("hasImage") == true)
+        getTimestamp("createdAt")?.toDate(), getBoolean("hasImage") == true, getLong("likeCount") ?: 0L)
 }

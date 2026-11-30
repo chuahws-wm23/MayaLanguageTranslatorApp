@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, confirmPasswordReset } from 'firebase/auth';
-import { getFirestore, connectFirestoreEmulator, doc, setDoc, getDocFromServer, updateDoc, deleteDoc, collection, query, where, getDocsFromServer, getCountFromServer, limit, orderBy, serverTimestamp, writeBatch, terminate } from 'firebase/firestore';
+import { getFirestore, connectFirestoreEmulator, doc, setDoc, getDocFromServer, updateDoc, deleteDoc, collection, query, where, getDocsFromServer, getCountFromServer, increment, limit, orderBy, runTransaction, serverTimestamp, writeBatch, terminate } from 'firebase/firestore';
 const projectId = 'demo-maya-glyph-validation';
 let env; const clients=[];
 async function client(name) {
@@ -112,6 +112,35 @@ test('signed-in members post with optional photos and replies immediately', asyn
   await assertSucceeds(setDoc(question(author.db, randomUUID()), post));
   assert.equal((await getDocsFromServer(feed(reader.db))).size, 2);
   assert.equal((await getDocFromServer(photo(reader.db))).data().jpeg, image);
+  const like = (db, uid = readerId, id = questionId) => doc(db, 'communityQuestions', id, 'likes', uid);
+  const setLike = (member, uid, liked) => runTransaction(member.db, async transaction => {
+    const target = like(member.db, uid);
+    const thread = question(member.db);
+    await transaction.get(thread);
+    if ((await transaction.get(target)).exists() === liked) return;
+    if (liked) transaction.set(target, { createdAt: serverTimestamp() });
+    else transaction.delete(target);
+    transaction.update(thread, { likeCount: increment(liked ? 1 : -1) });
+  });
+  assert.equal((await getDocFromServer(like(reader.db))).exists(), false);
+  await assertFails(setLike(reader, authorId, true));
+  await assertFails(setDoc(like(reader.db, readerId, randomUUID()), { createdAt: serverTimestamp() }));
+  await assertFails(setDoc(like(reader.db), { createdAt: serverTimestamp() }));
+  await assertFails(updateDoc(question(reader.db), { likeCount: 100 }));
+  await Promise.all([setLike(reader, readerId, true), setLike(author, authorId, true)]);
+  await setLike(reader, readerId, true);
+  assert.equal((await getDocFromServer(like(reader.db))).exists(), true);
+  assert.equal((await getDocFromServer(question(reader.db))).data().likeCount, 2);
+  await assertFails(getDocFromServer(like(author.db)));
+  await assertFails(deleteDoc(like(author.db)));
+  await assertFails(deleteDoc(like(reader.db)));
+  await assertFails(getDocsFromServer(collection(reader.db, 'communityQuestions', questionId, 'likes')));
+  await setLike(reader, readerId, false);
+  assert.equal((await getDocFromServer(like(reader.db))).exists(), false);
+  assert.equal((await getDocFromServer(like(author.db, authorId))).exists(), true);
+  assert.equal((await getDocFromServer(question(reader.db))).data().likeCount, 1);
+  await setLike(reader, readerId, true);
+
 
   const reply = { authorId: readerId, authorName: 'Glyph Scholar', body: 'Compare the glyph in this inscription.', createdAt: serverTimestamp() };
   const replyPath = (db, id = questionId, replyId = randomUUID()) => doc(db, 'communityQuestions', id, 'replies', replyId);
@@ -134,6 +163,7 @@ test('signed-in members post with optional photos and replies immediately', asyn
   await assertSucceeds(removeThread(author.db));
   assert.equal((await getDocFromServer(question(reader.db))).exists(), false);
   await assertFails(getDocFromServer(photo(reader.db)));
+  await assertFails(getDocFromServer(like(reader.db)));
   await assertFails(getDocsFromServer(replies(reader.db)));
   await assertFails(setDoc(replyPath(reader.db), reply));
   await assertFails(setDoc(question(author.db), post));

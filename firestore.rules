@@ -109,6 +109,15 @@ service cloud.firestore {
       return post.authorId == request.auth.uid || isAdmin();
     }
 
+    function forumLike(questionId) {
+      return /databases/$(database)/documents/communityQuestions/$(questionId)/likes/$(request.auth.uid);
+    }
+
+    function forumLikeCountChange(questionId, delta) {
+      let question = forumQuestion(questionId);
+      return getAfter(question).data.get('likeCount', 0) == get(question).data.get('likeCount', 0) + delta;
+    }
+
     match /communityQuestions/{questionId} {
       allow get: if isActiveUser();
       allow list: if isActiveUser() && communityPageRequested();
@@ -120,6 +129,12 @@ service cloud.firestore {
         && forumText(request.resource.data.title, 120)
         && request.resource.data.hasImage is bool
         && request.resource.data.hasImage == existsAfter(forumImage(questionId));
+      allow update: if isActiveUser()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likeCount'])
+        && request.resource.data.likeCount is int && request.resource.data.likeCount >= 0
+        && exists(forumLike(questionId)) != existsAfter(forumLike(questionId))
+        && request.resource.data.likeCount == resource.data.get('likeCount', 0)
+          + (existsAfter(forumLike(questionId)) ? 1 : -1);
       allow delete: if isActiveUser()
         && canRemoveForumPost(resource.data)
         && !existsAfter(forumImage(questionId))
@@ -133,6 +148,16 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['authorId', 'authorName', 'body', 'createdAt'])
           && validForumPost(request.resource.data);
         allow delete: if isActiveUser() && exists(forumQuestion(questionId)) && canRemoveForumPost(resource.data);
+      }
+
+      match /likes/{userId} {
+        allow get: if owns(userId) && isActiveUser() && exists(forumQuestion(questionId));
+        allow create: if owns(userId) && isActiveUser() && existsAfter(forumQuestion(questionId))
+          && request.resource.data.keys().hasOnly(['createdAt'])
+          && request.resource.data.createdAt == request.time
+          && forumLikeCountChange(questionId, 1);
+        allow delete: if owns(userId) && isActiveUser() && exists(forumQuestion(questionId))
+          && forumLikeCountChange(questionId, -1);
       }
     }
 

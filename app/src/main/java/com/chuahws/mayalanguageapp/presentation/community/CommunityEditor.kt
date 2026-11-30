@@ -56,14 +56,14 @@ import java.util.UUID
 
 @Composable
 internal fun CommunityEditor(
-    replyTo: String?,
+    commentOn: String?,
     onClose: () -> Unit,
     onPublish: suspend (String, String, String, String?) -> Unit,
     onPublished: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val isReply = replyTo != null
+    val isComment = commentOn != null
     var title by rememberSaveable { mutableStateOf("") }
     var body by rememberSaveable { mutableStateOf("") }
     var imageUri by rememberSaveable { mutableStateOf<String?>(null) }
@@ -98,21 +98,21 @@ internal fun CommunityEditor(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             TextButton(onClick = onClose, enabled = !posting) { Text("Cancel") }
-            Text(if (isReply) "Write a reply" else "Ask a question", style = MaterialTheme.typography.headlineMedium)
-            if (isReply) {
-                Text(replyTo.orEmpty(), style = MaterialTheme.typography.titleMedium)
+            Text(if (isComment) "Add a comment" else "Ask a question", style = MaterialTheme.typography.headlineMedium)
+            if (isComment) {
+                Text(commentOn.orEmpty(), style = MaterialTheme.typography.titleMedium)
             } else {
                 OutlinedTextField(title, { title = it.take(QUESTION_TITLE_LIMIT); message = null },
                     label = { Text("Question title") }, placeholder = { Text("What would you like to identify or understand?") },
                     enabled = !posting, singleLine = true, modifier = Modifier.fillMaxWidth())
             }
             OutlinedTextField(body, { body = it.take(POST_BODY_LIMIT); message = null },
-                label = { Text(if (isReply) "Reply" else "Details") },
-                placeholder = { Text(if (isReply) "Share a reading or cite a source."
+                label = { Text(if (isComment) "Comment" else "Details") },
+                placeholder = { Text(if (isComment) "Share a reading or cite a source."
                     else "Include what you see, what you’ve tried, or where the glyph came from.") },
                 enabled = !posting, minLines = 4, maxLines = 8, modifier = Modifier.fillMaxWidth(),
                 supportingText = { Text("${body.length} / $POST_BODY_LIMIT") })
-            if (!isReply) {
+            if (!isComment) {
                 Text("Glyph photo (optional)", style = MaterialTheme.typography.titleMedium)
                 photo?.let {
                     Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceVariant) {
@@ -155,7 +155,7 @@ internal fun CommunityEditor(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: CommunityThreadMissing) {
-                    message = "This discussion is no longer available. Your reply is still here."
+                    message = "This discussion is no longer available. Your comment is still here."
                 } catch (_: Exception) {
                     message = "Couldn’t post right now. Check your connection and try again. Your draft is still here."
                 } finally {
@@ -163,9 +163,9 @@ internal fun CommunityEditor(
                 }
             }
         }, enabled = !posting && !photoLoading && (imageUri == null || photo != null) &&
-            body.isNotBlank() && (isReply || title.isNotBlank()),
+            body.isNotBlank() && (isComment || title.isNotBlank()),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) {
-            Text(if (posting) "Posting…" else if (isReply) "Post reply" else "Post question")
+            Text(if (posting) "Posting…" else if (isComment) "Post comment" else "Post question")
         }
     }
 }
