@@ -663,7 +663,6 @@ private fun MainShell(
 
                         AppPage.REPORTS -> ReportsScreen(
                             history = state.history,
-                            analytics = state.analytics,
                             loading = state.loading,
                             startWithActivity = reportsStartWithActivity,
                             onModeChanged = { reportsStartWithActivity = it },
@@ -672,9 +671,18 @@ private fun MainShell(
 
                         AppPage.ANALYTICS ->
                             AnalyticsScreen(
-                                analytics =
-                                    state.analytics,
                                 history = state.history,
+                                saved = state.savedVocabulary,
+                                onDelete = appDataViewModel::deleteHistory,
+                                onClearActivity = appDataViewModel::clearGlyphHistory,
+                                onToggleFavourite = appDataViewModel::toggleGlyphFavorite,
+                                onOpenScan = { openRelated(AppPage.IMAGE_TRANSLATION) },
+                                onOpenFavourites = { openRelated(AppPage.SAVED) },
+                                onOpenReference = ::openReference,
+                                loading = state.loading,
+                                clearing = state.clearingGlyphHistory,
+                                deletingIds = state.deletingHistoryIds,
+                                updatingFavouriteIds = state.updatingFavouriteIds,
                                 onOpenReports = {
                                     openRelated(AppPage.REPORTS)
                                     reportsStartWithActivity = true

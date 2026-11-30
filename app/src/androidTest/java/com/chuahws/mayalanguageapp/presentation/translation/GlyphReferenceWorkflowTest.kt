@@ -455,7 +455,7 @@ class GlyphReferenceWorkflowTest {
         )
         compose.setContent { MayaTranslateTheme {
             com.chuahws.mayalanguageapp.presentation.history.ReportsScreen(
-                records, com.chuahws.mayalanguageapp.domain.model.UsageAnalytics(totalTranslations = 7), loading = false,
+                records, loading = false,
             )
         } }
         compose.onNodeWithText("Preview PDF · 0 selected").assertIsNotEnabled()

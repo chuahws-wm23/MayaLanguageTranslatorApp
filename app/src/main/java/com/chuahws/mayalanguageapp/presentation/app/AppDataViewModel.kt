@@ -74,20 +74,16 @@ class AppDataViewModel(
                         userProfileRepository.getProfile(userId)
                     }
                     val history = async {
-                        userDataRepository.getHistory(userId, limit = Int.MAX_VALUE)
+                        userDataRepository.getGlyphHistory(userId)
                     }
                     val saved = async {
                         userDataRepository.getSavedVocabulary(userId)
-                    }
-                    val analytics = async {
-                        userDataRepository.getAnalytics(userId)
                     }
 
                     LoadedUserData(
                         profile = profile.await(),
                         history = history.await(),
                         saved = saved.await(),
-                        analytics = analytics.await(),
                     )
                 }
             }
@@ -101,7 +97,7 @@ class AppDataViewModel(
             loaded.onSuccess { data ->
                 _uiState.update {
                     it.copy(profile = data.profile, history = data.history,
-                        savedVocabulary = data.saved, analytics = data.analytics, loading = false)
+                        savedVocabulary = data.saved, loading = false)
                 }
             }.onFailure {
                 _uiState.update {
@@ -466,8 +462,6 @@ class AppDataViewModel(
         val history:
             List<com.chuahws.mayalanguageapp.domain.model.TranslationRecord>,
         val saved: List<SavedVocabularyItem>,
-        val analytics:
-            com.chuahws.mayalanguageapp.domain.model.UsageAnalytics,
     )
 
     private companion object {

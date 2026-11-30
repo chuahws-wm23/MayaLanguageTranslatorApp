@@ -23,7 +23,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
-import com.chuahws.mayalanguageapp.domain.model.UsageAnalytics
 import com.chuahws.mayalanguageapp.presentation.components.AppGradientBackground
 import com.chuahws.mayalanguageapp.presentation.components.ClearSearchButton
 import com.chuahws.mayalanguageapp.presentation.components.GlyphScanThumbnail
@@ -38,7 +37,6 @@ private val reportSignPrefix = Regex("^(?:TWKM\\s*#?\\s*|#\\s*)(?=\\d)", RegexOp
 @Composable
 internal fun ReportsScreen(
     history: List<TranslationRecord>,
-    analytics: UsageAnalytics,
     loading: Boolean,
     startWithActivity: Boolean = false,
     onOpenScan: (() -> Unit)? = null,
@@ -130,9 +128,9 @@ internal fun ReportsScreen(
                 if (activityMode) {
                     item {
                         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ReportOverviewMetric(analytics.totalTranslations.toString(), "Lookups", Modifier.weight(1f).fillMaxHeight())
-                            ReportOverviewMetric(analytics.imageTranslations.toString(), "Image lookups", Modifier.weight(1f).fillMaxHeight())
-                            ReportOverviewMetric(analytics.savedWords.toString(), "Saved items", Modifier.weight(1f).fillMaxHeight())
+                            ReportOverviewMetric(days.sumOf { it.total }.toString(), "Scans", Modifier.weight(1f).fillMaxHeight())
+                            ReportOverviewMetric(days.sumOf { it.suggested }.toString(), "With a reference", Modifier.weight(1f).fillMaxHeight())
+                            ReportOverviewMetric(days.sumOf { it.unmatched }.toString(), "No reference", Modifier.weight(1f).fillMaxHeight())
                         }
                     }
                     item { ReportActivityChart(days) }

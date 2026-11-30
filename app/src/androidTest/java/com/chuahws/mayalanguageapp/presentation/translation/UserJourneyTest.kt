@@ -166,11 +166,11 @@ class UserJourneyTest {
             button("Open glyph dictionary").assertExists()
             compose.onNodeWithContentDescription("Open menu").performClick()
             button("My activity").performScrollTo().performClick()
-            compose.onNodeWithText("Your activity").assertExists()
-            compose.onNodeWithText("Saved items").assertExists()
-            compose.onNodeWithText("Most used").assertExists()
-            assertEquals(1L,app.uiState.value.analytics.totalTranslations)
-            assertEquals(1L,app.uiState.value.analytics.savedWords)
+            compose.onNodeWithText("Scan overview").assertExists()
+            compose.onNodeWithText("Total scans").assertExists()
+            compose.onNodeWithText("Favourites added").assertExists()
+            assertEquals(1, app.uiState.value.history.count { it.glyphScanRecord })
+            assertEquals(1, app.uiState.value.savedVocabulary.count { it.glyphScanRecord })
             shot("activity")
             goTo("Profile")
             compose.waitUntil(15_000) { app.uiState.value.message==null }
@@ -182,7 +182,6 @@ class UserJourneyTest {
             compose.waitUntil(10_000) { app.uiState.value.profile?.displayName=="Updated explorer" && !app.uiState.value.loading }
             assertEquals(1,app.uiState.value.history.size)
             assertEquals(1,app.uiState.value.savedVocabulary.size)
-            assertEquals(1L,app.uiState.value.analytics.totalTranslations)
         } catch (error: Throwable) {
             runCatching { shot("failure") }
             compose.onRoot().printToLog("UserJourneyFailure")

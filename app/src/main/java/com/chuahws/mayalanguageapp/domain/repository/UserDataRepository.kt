@@ -12,6 +12,9 @@ interface UserDataRepository {
         limit: Int = 100,
     ): List<TranslationRecord>
 
+    suspend fun getGlyphHistory(userId: String): List<TranslationRecord> =
+        getHistory(userId, limit = Int.MAX_VALUE).filter(TranslationRecord::glyphScanRecord)
+
     suspend fun getAllHistory(
         limit: Int = 100,
     ): List<TranslationRecord>

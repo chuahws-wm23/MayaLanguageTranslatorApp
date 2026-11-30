@@ -82,14 +82,17 @@ test('clearing glyph history leaves favourite copies and legacy translations', a
   const value = { userId: uid, glyphScanRecord: true, glyphImageBase64: 'photo-preview',
     glyphCandidates: [{ reading: 'K’AK’', englishGloss: 'fire', referenceGraph: '122bv' }] };
   const scan = doc(a.db, 'translations', 'clear-test-scan');
+  const unmatched = doc(a.db, 'translations', 'clear-test-unmatched');
   const text = doc(a.db, 'translations', 'clear-test-legacy');
   const favourite = doc(a.db, 'savedVocabulary', 'clear-test-star');
   await setDoc(scan, value);
+  await setDoc(unmatched, { ...value, glyphCandidates: [] });
   await setDoc(text, { userId: uid, sourceText: 'water' });
   await setDoc(favourite, { ...value, glyphSourceScanId: scan.id });
   const scans = query(collection(a.db, 'translations'),
     where('userId', '==', uid), where('glyphScanRecord', '==', true));
   const selection = await getDocsFromServer(scans);
+  assert.deepEqual(selection.docs.map(record => record.id).sort(), [scan.id, unmatched.id].sort());
   const batch = writeBatch(a.db);
   selection.docs.forEach(record => batch.delete(record.ref));
   await batch.commit();

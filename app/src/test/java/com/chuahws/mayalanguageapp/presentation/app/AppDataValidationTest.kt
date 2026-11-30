@@ -3,6 +3,7 @@ package com.chuahws.mayalanguageapp.presentation.app
 import com.chuahws.mayalanguageapp.data.repository.*
 import com.chuahws.mayalanguageapp.domain.model.*
 import com.chuahws.mayalanguageapp.domain.repository.*
+import com.chuahws.mayalanguageapp.presentation.analytics.GlyphActivity
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import org.junit.*
@@ -60,16 +61,30 @@ class AppDataValidationTest {
         model.clearUser()
     }
 
-    @Test fun deletingHistoryRefreshesActivityTotals() = runTest {
+    @Test fun unsuccessfulScanPersistsAndDeletingItUpdatesActivityWithoutRemovingItsFavourite() = runTest {
         val data = InMemoryUserDataRepository()
-        val record = TranslationRecord(translationId = "scan", userId = "a", glyphScanRecord = true)
-        data.recordTranslation(record)
         val model = vm(data)
-        model.loadForUser("a"); advanceUntilIdle()
-        assertEquals(1L, model.uiState.value.analytics.totalTranslations)
-        model.deleteHistory(record); advanceUntilIdle()
-        assertTrue(model.uiState.value.history.isEmpty())
-        assertEquals(0L, model.uiState.value.analytics.totalTranslations)
+        model.loadForUser("a")
+        advanceUntilIdle()
+        var recorded: TranslationRecord? = null
+        model.recordGlyphScan(GlyphScanCapture(previewBase64 = "saved-preview", resultNote = "No match")) { recorded = it }
+        advanceUntilIdle()
+        val record = requireNotNull(recorded)
+        assertEquals(listOf(record), data.getGlyphHistory("a"))
+        model.toggleGlyphFavorite(record)
+        advanceUntilIdle()
+        val before = GlyphActivity(model.uiState.value.history, model.uiState.value.savedVocabulary)
+        assertEquals(1, before.scans.size)
+        assertEquals(1, before.unmatchedCount)
+        assertEquals(1, before.favouriteCount)
+
+        model.deleteHistory(record)
+        advanceUntilIdle()
+        val after = GlyphActivity(model.uiState.value.history, model.uiState.value.savedVocabulary)
+        assertTrue(after.scans.isEmpty())
+        assertEquals(1, after.favouriteCount)
+        assertTrue(data.getGlyphHistory("a").isEmpty())
+        assertEquals(record.translationId, data.getSavedVocabulary("a").single().glyphSourceScanId)
         model.clearUser()
     }
 
@@ -122,7 +137,8 @@ class AppDataValidationTest {
         val reopened = vm(data)
         reopened.loadForUser("a")
         advanceUntilIdle()
-        assertEquals(listOf(legacy), reopened.uiState.value.history)
+        assertTrue(reopened.uiState.value.history.isEmpty())
+        assertEquals(listOf(legacy), records.getHistory("a"))
         assertEquals(scan.translationId, reopened.uiState.value.savedVocabulary.single().glyphSourceScanId)
         reopened.clearUser()
     }

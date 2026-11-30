@@ -80,6 +80,15 @@ class FirebaseUserDataRepository(
             .sortedByDescending { it.createdAtMillis }
             .take(limit)
 
+    private fun glyphHistory(userId: String) = firestore.collection("translations")
+        .whereEqualTo("userId", userId)
+        .whereEqualTo("glyphScanRecord", true)
+
+    override suspend fun getGlyphHistory(userId: String): List<TranslationRecord> =
+        glyphHistory(userId).get().await().documents
+            .mapNotNull { it.toObject(TranslationRecord::class.java) }
+            .sortedByDescending(TranslationRecord::createdAtMillis)
+
     override suspend fun getAllHistory(
         limit: Int,
     ): List<TranslationRecord> =
@@ -117,10 +126,7 @@ class FirebaseUserDataRepository(
     }
 
     override suspend fun clearGlyphHistory(userId: String) {
-        val scans = firestore.collection("translations")
-            .whereEqualTo("userId", userId)
-            .whereEqualTo("glyphScanRecord", true)
-            .get(Source.SERVER).await().documents
+        val scans = glyphHistory(userId).get(Source.SERVER).await().documents
         for (chunk in scans.chunked(450)) {
             val batch = firestore.batch()
             chunk.forEach { batch.delete(it.reference) }
