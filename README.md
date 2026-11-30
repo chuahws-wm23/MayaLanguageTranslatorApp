@@ -147,6 +147,12 @@ python dataset/scripts/evaluate_dictionary.py dataset/processed/maya_english_dic
 
 A GitHub Actions workflow builds and validates the public Kaikki dataset and publishes the processed CSV as a workflow artifact. It does not establish glyph-recognition accuracy.
 
+### Glyph dictionary drawing evidence
+
+The drawing guide uses the selected drawing ID to show its source, visual clues, and available object records. Catalogue counts refer to the pinned TWKM snapshot. Each listed object belongs to the selected form’s catalogue record. Supplemental drawings show their own source and editorial treatment. [TWKM catalogue methodology](https://classicmayan.org/portal/doc/246)
+
+To rebuild the offline evidence, download the graphs, artefacts, entities, and bibliography Parquet tables from the revision recorded in `app/src/main/assets/reference_art/index.json`. Name them `graphs.parquet`, `artefacts.parquet`, `entities.parquet`, and `bibliography.parquet` in one folder. Then run `python ml/logogram_expansion/build_dictionary_evidence.py SNAPSHOT_FOLDER` with PyArrow installed. [Pinned TWKM dataset](https://huggingface.co/datasets/tadad/twkm-maya-glyphs/tree/73fe9da1d975a5f1e588c7d42c952dfda53cefd0)
+
 ### Community Q&A on Firebase Spark
 
 Signed-in members can post questions and comments immediately. Each member can like or unlike a question, and the discussion shows the total. The question form accepts an optional compressed JPEG and previews it before posting. The forum is for Maya glyph discussions. Relevance is not automatically screened.

@@ -28,6 +28,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,6 +39,8 @@ import com.chuahws.mayalanguageapp.integration.glyph.GlyphLearningNotes
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphMoreLearningNotes
 import com.chuahws.mayalanguageapp.presentation.components.ReferenceDrawing
 import com.chuahws.mayalanguageapp.presentation.theme.MayaSize
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun ArchiveEntryCard(entry: ArchiveEntry, drawing: Int, clues: List<String>, onOpen: () -> Unit) {
@@ -123,13 +126,20 @@ internal fun ArchiveEntryDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    val uri = LocalUriHandler.current
     val word = entry.word
     val colors = MaterialTheme.colorScheme
     val note = remember(word?.twkmSign) {
         word?.let { GlyphLearningNotes.forSign(it.twkmSign) ?: GlyphMoreLearningNotes.forSign(it.twkmSign) }
     }
     var index by rememberSaveable(entry.key, initialIndex) { mutableIntStateOf(initialIndex) }
+    val graph = entry.graph(index)
+    val loadedEvidence by produceState<Pair<String, DrawingEvidence?>?>(null, context, graph) {
+        value = graph to withContext(Dispatchers.IO) { GlyphDrawingEvidence.find(context, graph) }
+    }
+    val evidence = loadedEvidence?.takeIf { it.first == graph }?.second
+    val drawingNote = drawingStudyNotes[graph]
+    val source = evidence?.source ?: entry.drawingSource(index)
+    val usage = remember(entry.key) { signUsage(entry) }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Scaffold(
@@ -184,6 +194,30 @@ internal fun ArchiveEntryDialog(
 
                     ReferenceGallery(entry, index, onSelect = { index = it })
 
+                    DrawingExplanation(entry, index, drawingNote, evidence, source?.sourceUrl)
+
+                    ReferenceSection("How it was used") {
+                        when {
+                            usage != null -> {
+                                Text(usage.example, style = MaterialTheme.typography.titleSmall, color = colors.primary)
+                                Text(usage.explanation)
+                                SourceLink(usage.source.title, usage.source.url)
+                            }
+                            note != null -> {
+                                Text(note.category, style = MaterialTheme.typography.titleSmall, color = colors.primary)
+                                Text(note.explanation)
+                                Text(note.historicalContext)
+                                SourceLink("Read about this sign", note.sourceUrl)
+                            }
+                            word != null -> {
+                                Text("Read ${entry.reading()} as a word sign. Check the neighbouring signs to see how it fits the phrase and which English meaning applies.")
+                            }
+                            else -> {
+                                Text("This sign supplies the sound ${entry.reading()}. Syllable signs can spell parts of a word or help clarify how a nearby word sign is read.")
+                            }
+                        }
+                    }
+
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         FilledTonalButton(onClick = onStudy) {
                             Icon(Icons.Rounded.BookmarkAdd, null, Modifier.size(18.dp))
@@ -198,58 +232,38 @@ internal fun ArchiveEntryDialog(
                         OutlinedButton(onClick = onCompare) { Text(compareLabel) }
                     }
 
-                    if (word != null) {
-                        ReferenceSection(if (note != null) "How it was used" else "Using this sign") {
-                            if (note != null) {
-                                Text(note.category, style = MaterialTheme.typography.labelLarge, color = colors.primary)
-                                Text(note.explanation)
-                                Text(note.historicalContext)
-                                if (note.sourceUrl != CATALOGUE_URL) {
-                                    TextButton(onClick = { uri.openUri(note.sourceUrl) }) { Text("Read the context source") }
-                                }
-                            } else {
-                                Text("A word sign represents a word or meaningful word element. Use nearby signs to decide which English meaning fits the inscription.")
-                            }
-                        }
-                    }
-
                     ReferenceSection("Catalogue and sources") {
                         if (word != null) {
                             Text("TWKM reading evidence · Level ${word.scholarlyLevel} of 8", style = MaterialTheme.typography.titleSmall)
                             Text("Levels describe the evidence for a reading. Level 1 is the most established and level 8 is the most tentative.",
                                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                         }
-                        val source = entry.drawingSource(index)
                         val credit = if (source == null) {
                             "Drawing by Christian Prager, TWKM / University of Bonn. CC BY 4.0."
                         } else {
                             "Drawing by ${source.creator}. ${source.license}. ${source.adaptation}"
                         }
                         Text(credit, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                        if (source != null) {
-                            TextButton(onClick = { uri.openUri(source.sourceUrl) }) { Text("View drawing source") }
-                            val license = if (source.license == "CC BY-SA 4.0") "by-sa" else "by"
-                            TextButton(onClick = { uri.openUri("https://creativecommons.org/licenses/$license/4.0/") }) {
-                                Text("View artwork license")
-                            }
+                        val licenseCode = when (source?.license ?: "CC BY 4.0") {
+                            "CC BY 4.0" -> "by"
+                            "CC BY-SA 4.0" -> "by-sa"
+                            else -> null
+                        }
+                        if (licenseCode != null) {
+                            SourceLink("View artwork license", "https://creativecommons.org/licenses/$licenseCode/4.0/")
                         }
                         TextButton(onClick = {
                             copyDictionaryText(context, "Glyph details",
-                                listOfNotNull(entry.reading(), entry.meaning(), entry.caption(index), credit, source?.sourceUrl, CATALOGUE_URL)
-                                    .joinToString("\n"))
+                                listOfNotNull(entry.reading(), entry.meaning(), entry.caption(index), "Drawing ID $graph",
+                                    credit, source?.sourceUrl, drawingNote?.source?.url, usage?.source?.url,
+                                    evidence?.snapshotUrl, CATALOGUE_URL).distinct().joinToString("\n"))
                         }) {
                             Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Copy glyph details")
                         }
-                        TextButton(onClick = { uri.openUri(CATALOGUE_URL) }) {
-                            Text("View catalogue source")
-                            Spacer(Modifier.width(6.dp))
-                            Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp))
-                        }
-                        TextButton(onClick = { uri.openUri("https://www.mayaglyphs.org/concordances.html") }) {
-                            Text("Cross-check catalogue IDs online")
-                        }
+                        SourceLink("View catalogue source", CATALOGUE_URL)
+                        SourceLink("Cross-check catalogue IDs online", "https://mayaglyphs.org/concordances.html")
                     }
                 }
             }
@@ -261,14 +275,8 @@ internal fun ArchiveEntryDialog(
 private fun ReferenceGallery(entry: ArchiveEntry, index: Int, onSelect: (Int) -> Unit) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text("Reference drawings", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-            Text(entry.caption(index), style = MaterialTheme.typography.labelMedium, color = colors.primary)
-        }
+        Text("Reference drawings", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+        Text(entry.caption(index), style = MaterialTheme.typography.labelMedium, color = colors.primary)
         if (entry.count > 1) {
             val thumbnails = rememberLazyListState(initialFirstVisibleItemIndex = index)
             LaunchedEffect(index) {
@@ -320,13 +328,93 @@ private fun ReferenceGallery(entry: ArchiveEntry, index: Int, onSelect: (Int) ->
 }
 
 @Composable
+private fun DrawingExplanation(
+    entry: ArchiveEntry,
+    index: Int,
+    study: DrawingStudyNote?,
+    evidence: DrawingEvidence?,
+    drawingUrl: String?,
+) {
+    val colors = MaterialTheme.colorScheme
+    ReferenceSection("About this drawing") {
+        Text(entry.graph(index), style = MaterialTheme.typography.labelLarge, color = colors.primary)
+        Text("What to notice", style = MaterialTheme.typography.titleSmall)
+        if (study != null) {
+            Text(study.appearance)
+            if (study.context == null) study.source?.let { SourceLink(it.title, it.url) }
+        } else if (!evidence?.clues.isNullOrEmpty()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                evidence?.clues?.forEach { clue ->
+                    Surface(shape = MaterialTheme.shapes.small, color = colors.secondaryContainer,
+                        contentColor = colors.onSecondaryContainer) {
+                        Text(clue, Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        } else {
+            Text("Start with the outer shape, then compare where the smaller marks sit inside it.")
+        }
+
+        if (study?.context != null) {
+            HorizontalDivider(color = colors.outlineVariant)
+            Text(study.contextTitle.orEmpty(), style = MaterialTheme.typography.titleSmall)
+            Text(study.context)
+            study.source?.let { SourceLink(it.title, it.url) }
+        }
+
+        evidence?.occurrences?.let { count ->
+            HorizontalDivider(color = colors.outlineVariant)
+            Text("Catalogue records", style = MaterialTheme.typography.titleSmall)
+            if (count == 0) {
+                Text("The catalogue snapshot has no recorded occurrence for this form.",
+                    style = MaterialTheme.typography.bodyMedium)
+            } else {
+                val occurrences = if (count == 1) "1 recorded occurrence" else "$count recorded occurrences"
+                val objects = when (evidence.objectCount) {
+                    0 -> ""
+                    1 -> " · 1 linked object"
+                    else -> " · ${evidence.objectCount} linked objects"
+                }
+                Text(occurrences + objects, style = MaterialTheme.typography.bodyMedium)
+                evidence.examples.forEach { example ->
+                    Column(Modifier.padding(start = 10.dp)) {
+                        Text(example.name, style = MaterialTheme.typography.bodyMedium)
+                        example.dateLabel()?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            SourceLink("Open TWKM data snapshot", evidence.snapshotUrl)
+        }
+        evidence?.publication?.let { publication ->
+            Text("Listed bibliography", style = MaterialTheme.typography.titleSmall)
+            publication.pages?.let { Text("Page $it", style = MaterialTheme.typography.bodySmall) }
+            SourceLink(publication.title, publication.url)
+        }
+        drawingUrl?.let { SourceLink("Open drawing source", it) }
+    }
+}
+
+@Composable
+private fun SourceLink(label: String, url: String) {
+    val uri = LocalUriHandler.current
+    TextButton(onClick = { uri.openUri(url) }, contentPadding = PaddingValues(horizontal = 0.dp, vertical = 6.dp)) {
+        Text(label, Modifier.weight(1f, fill = false))
+        Spacer(Modifier.width(6.dp))
+        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(16.dp))
+    }
+}
+
+@Composable
 private fun ReferenceSection(title: String, content: @Composable ColumnScope.() -> Unit) {
     OutlinedCard(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
             content()
         }
     }
