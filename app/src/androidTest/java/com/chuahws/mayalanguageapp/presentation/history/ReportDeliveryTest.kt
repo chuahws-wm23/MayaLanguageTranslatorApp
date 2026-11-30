@@ -16,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.core.app.ActivityOptionsCompat
@@ -126,8 +127,9 @@ class ReportDeliveryTest {
             }
             saved.copyTo(File(results, "sample-scan-report.pdf"), overwrite = true)
 
-            compose.onNodeWithText("Include images").performScrollTo().performClick()
-            compose.onNodeWithText("Share PDF").performClick()
+            compose.onNode(hasText("Include images") and isToggleable())
+                .performScrollTo().performSemanticsAction(SemanticsActions.OnClick).assertIsOff()
+            compose.onNodeWithText("Share PDF").assertIsEnabled().performSemanticsAction(SemanticsActions.OnClick)
             compose.waitUntil(60_000) { chooser.get() != null }
             val send = requireNotNull(chooser.get()?.getParcelableExtra<Intent>(Intent.EXTRA_INTENT))
             assertEquals(Intent.ACTION_SEND, send.action)

@@ -103,6 +103,13 @@ internal fun writeReport(
         drawPageHeader()
         y = 68f
     }
+    fun textLayout(value: String, paint: TextPaint): StaticLayout =
+        StaticLayout.Builder.obtain(value, 0, value.length, paint, bodyWidth.toInt())
+            .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build()
+
+    fun textHeight(value: String, size: Float = 12f, face: Typeface = sans, gap: Float = 7f): Float =
+        if (value.isBlank()) 0f else textLayout(value, type(size, ink, face)).height + gap
+
     fun paragraph(
         value: String,
         size: Float = 12f,
@@ -113,8 +120,7 @@ internal fun writeReport(
     ) {
         if (value.isBlank()) return
         val paint = type(size, color, face)
-        val layout = StaticLayout.Builder.obtain(value, 0, value.length, paint, bodyWidth.toInt())
-            .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build()
+        val layout = textLayout(value, paint)
         for (line in 0 until layout.lineCount) {
             val height = (layout.getLineBottom(line) - layout.getLineTop(line)).toFloat()
             reserve(height)
@@ -193,11 +199,11 @@ internal fun writeReport(
         }
     }
     fun fullScanImage(scan: ScanReportEvidence, image: Bitmap?) {
-        reserve(171f)
+        reserve(159f)
         val hasRegions = scan.regions.any { it.crop != null }
         drawImagePanel(image, if (hasRegions) "Full scan · numbered regions" else "Saved scan image",
-            left, bodyWidth, 144f, regions = scan.regions)
-        y += 170f
+            left, bodyWidth, 132f, regions = scan.regions)
+        y += 158f
         if (!hasRegions) {
             paragraph("Region coordinates are unavailable for this scan.", 10f, color = muted)
         }
@@ -309,19 +315,19 @@ internal fun writeReport(
                                 val label = if (cleaned != null) "Region ${region.number} · cleaned crop"
                                 else "Region ${region.number} · scan crop"
                                 drawImagePanel(comparisonImage, label, left, if (candidate == null) bodyWidth else column,
-                                    112f, Rect(x, top, x + width, top + height))
+                                    104f, Rect(x, top, x + width, top + height))
                             }
                             if (candidate != null) {
                                 val label = if (reference?.graph == candidate.referenceGraph) "Catalogue reference"
                                 else "Catalogue example"
                                 val referenceX = if (hasCrop) right - column else left
                                 if (reference == null || catalogue == null) {
-                                    drawImagePanel(null, label, referenceX, column, 112f)
+                                    drawImagePanel(null, label, referenceX, column, 104f)
                                 } else withReferenceImage(reference.graph, { catalogue.imageFor(reference) }) {
-                                    drawImagePanel(it, label, referenceX, column, 112f)
+                                    drawImagePanel(it, label, referenceX, column, 104f)
                                 }
                             }
-                            y += 138f
+                            y += 130f
                         }
                         if (candidate == null) continue
                         if (!candidate.matchedReferenceDrawing && GlyphDisplayPolicy.accepts(candidate.visualOverlap.toFloat())) {
@@ -343,8 +349,11 @@ internal fun writeReport(
                             GlyphDrawingEvidence.find(context, drawing.graph)?.source ?: drawing.drawingSource
                         }
                         if (attribution != null) {
-                            paragraph("${attribution.creator} · ${attribution.license}", 10f, color = muted, gap = 3f)
-                            if (attribution.adaptation.isNotBlank()) paragraph(attribution.adaptation, 10f, color = muted, gap = 3f)
+                            val credit = "${attribution.creator} · ${attribution.license}"
+                            reserve(textHeight(credit, 10f, gap = 3f) + textHeight(attribution.adaptation, 10f, gap = 3f) +
+                                textHeight(attribution.sourceUrl, 10f, gap = 0f))
+                            paragraph(credit, 10f, color = muted, gap = 3f)
+                            paragraph(attribution.adaptation, 10f, color = muted, gap = 3f)
                             paragraph(attribution.sourceUrl, 10f, color = muted, gap = 10f)
                         }
                     }
@@ -366,21 +375,29 @@ internal fun writeReport(
                 if (entry.note.source.isNotBlank()) paragraph("Source recorded by the user: ${entry.note.source}", 10f)
             }
         }
-        if (note.isNotBlank() || studyNotes.source.isNotBlank() || studyNotes.followUp.isNotBlank()) {
-            reserve(64f)
-            section(if (activity == null) "Research note" else "Activity note")
-            if (activity != null) {
-                paragraph(note.trim().replace(Regex("\\s+"), " ").take(240))
-            } else {
-                if (studyNotes.source.isNotBlank()) {
-                    paragraph("Image source or object ID", 12f, face = semibold, gap = 3f)
-                    paragraph(studyNotes.source.trim())
-                }
-                paragraph(note.trim().take(2000))
-                if (studyNotes.followUp.isNotBlank()) {
-                    paragraph("To verify", 12f, face = semibold, gap = 3f)
-                    paragraph(studyNotes.followUp.trim())
-                }
+        if (activity != null && note.isNotBlank()) {
+            section("Activity note")
+            paragraph(note.trim().replace(Regex("\\s+"), " ").take(240))
+        } else if (activity == null && (note.isNotBlank() || studyNotes.source.isNotBlank() || studyNotes.followUp.isNotBlank())) {
+            val source = studyNotes.source.trim()
+            val contextNote = note.trim().take(2000)
+            val followUp = studyNotes.followUp.trim()
+            val sourceLabel = "Image source or object ID"
+            val followUpLabel = "To verify"
+            val sourceHeight = if (source.isBlank()) 0f else textHeight(sourceLabel, face = semibold, gap = 3f) + textHeight(source)
+            val followUpHeight = if (followUp.isBlank()) 0f else textHeight(followUpLabel, face = semibold, gap = 3f) + textHeight(followUp)
+            reserve((textHeight("Research note", 18f, serif, 8f) + 10f +
+                sourceHeight + textHeight(contextNote) + followUpHeight).coerceIn(55f, 150f))
+            section("Research note")
+            if (source.isNotBlank()) {
+                paragraph(sourceLabel, face = semibold, gap = 3f)
+                paragraph(source)
+            }
+            paragraph(contextNote)
+            if (followUp.isNotBlank()) {
+                reserve(textHeight(followUpLabel, face = semibold, gap = 3f) + 14f)
+                paragraph(followUpLabel, face = semibold, gap = 3f)
+                paragraph(followUp)
             }
         }
         finishPage()
