@@ -1,9 +1,11 @@
 package com.chuahws.mayalanguageapp.presentation.history
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
@@ -22,13 +24,20 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.core.content.FileProvider
 import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
 import com.chuahws.mayalanguageapp.presentation.dictionary.DictionaryNotebookStore
 import com.chuahws.mayalanguageapp.domain.service.GlyphDisplayPolicy
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphEnglishMeaningCatalogue
+import com.chuahws.mayalanguageapp.integration.glyph.GlyphScanPreviewCodec
 import com.chuahws.mayalanguageapp.presentation.components.GlyphScanThumbnail
 import com.chuahws.mayalanguageapp.presentation.components.ReferenceDrawing
+import com.chuahws.mayalanguageapp.presentation.translation.GlyphBoxPreview
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -53,6 +62,9 @@ internal fun ReportPreview(
     val scope = rememberCoroutineScope()
     val scan = scans.singleOrNull()
     var note by rememberSaveable(scan?.translationId, activity != null) { mutableStateOf("") }
+    var source by rememberSaveable { mutableStateOf("") }
+    var followUp by rememberSaveable { mutableStateOf("") }
+    var showStudyFields by rememberSaveable { mutableStateOf(false) }
     val savedNotes = remember(context, scans, activity) {
         if (activity != null) emptyList() else scans.groupBy { it.userId.ifBlank { "local" } }.flatMap { (account, records) ->
             val notebook = DictionaryNotebookStore(context, account).load()
@@ -81,6 +93,7 @@ internal fun ReportPreview(
     fun export(destination: Uri?) {
         if (busy) return
         val reportNote = note
+        val studyNotes = ReportStudyNotes(source, followUp)
         val researchNotes = if (includeNotes) savedNotes else emptyList()
         val images = includeImages
         busy = true
@@ -98,7 +111,8 @@ internal fun ReportPreview(
                     File.createTempFile("glyph-", ".pdf", directory).also { entry ->
                         staged = entry
                         entry.outputStream().use {
-                            writeReport(context, summaries, activity, activityDays, reportNote, it, researchNotes, images)
+                            writeReport(context, summaries, activity, activityDays, reportNote, it, researchNotes, images,
+                                studyNotes)
                         }
                     }
                 }
@@ -210,7 +224,18 @@ internal fun ReportPreview(
                                 }
                             }
                         }
-                        item { ReportNoteField(note, { note = it }, !working, "Add an object ID, photo source, or detail to verify.") }
+                        item {
+                            ReportNoteField(note, { note = it }, !working, "Describe what you see in the inscription.")
+                            TextButton(onClick = { showStudyFields = !showStudyFields }, enabled = !working) {
+                                Text(if (showStudyFields) "Hide source and follow-up fields" else "Add a source or follow-up")
+                            }
+                            if (showStudyFields) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedTextField(source, { source = it.take(500) }, enabled = !working,
+                                    label = { Text("Image source or object ID") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(followUp, { followUp = it.take(1000) }, enabled = !working,
+                                    label = { Text("What to verify") }, modifier = Modifier.fillMaxWidth())
+                            }
+                        }
                         itemsIndexed(summaries, key = { _, evidence -> evidence.record.translationId }) { index, evidence ->
                             ScanPreviewCard(evidence, index + 1, includeImages, initiallyExpanded = scans.size == 1)
                         }
@@ -219,7 +244,8 @@ internal fun ReportPreview(
                         }
                     }
                     if (activity != null) item {
-                        ReportNoteField(note, { note = it }, !working, "Add context for this activity summary.")
+                        ReportNoteField(note, { note = it }, !working, "Add context for this activity summary.",
+                            limit = 240, label = "Activity note (optional)")
                     }
                 }
                 HorizontalDivider()
@@ -275,9 +301,16 @@ private fun ReportOption(label: String, checked: Boolean, enabled: Boolean, onCh
 }
 
 @Composable
-private fun ReportNoteField(note: String, onChange: (String) -> Unit, enabled: Boolean, prompt: String) {
-    OutlinedTextField(note, { onChange(it.take(2000)) }, enabled = enabled,
-        label = { Text("Research note (optional)") }, supportingText = { Text(prompt) },
+private fun ReportNoteField(
+    note: String,
+    onChange: (String) -> Unit,
+    enabled: Boolean,
+    prompt: String,
+    limit: Int = 2000,
+    label: String = "Research note (optional)",
+) {
+    OutlinedTextField(note, { onChange(it.take(limit)) }, enabled = enabled,
+        label = { Text(label) }, supportingText = { Text(prompt) },
         minLines = 2, maxLines = 5, modifier = Modifier.fillMaxWidth())
 }
 
@@ -318,34 +351,65 @@ private fun ScanPreviewCard(
             }
             if (expanded) {
                 val book = catalogue
-                val reference = best?.let { book?.referenceFor(it.twkmSign, it.referenceGraph) }
+                val numbered = scan.regions.mapNotNull { region -> region.crop?.let { region.number to it } }
+                val original by produceState<Bitmap?>(null, record.glyphImageBase64, includeImages) {
+                    value = if (includeImages && numbered.isNotEmpty()) withContext(Dispatchers.Default) {
+                        GlyphScanPreviewCodec.decode(record.glyphImageBase64)
+                    } else null
+                }
+                val cleaned by produceState<Bitmap?>(null, record.glyphWorkingPreviewBase64, includeImages) {
+                    value = if (includeImages && numbered.isNotEmpty()) withContext(Dispatchers.Default) {
+                        GlyphScanPreviewCodec.decode(record.glyphWorkingPreviewBase64)
+                    } else null
+                }
                 if (includeImages) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Your scan image", style = MaterialTheme.typography.labelMedium)
-                            GlyphScanThumbnail(record.glyphImageBase64, modifier = Modifier.fillMaxWidth().height(110.dp))
-                        }
-                        if (best != null) Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(if (reference?.graph == best.referenceGraph) "Catalogue reference" else "Catalogue example",
-                                style = MaterialTheme.typography.labelMedium)
-                            if (book != null && reference != null) {
+                    Text(if (numbered.isNotEmpty()) "Full scan" else "Saved scan image", style = MaterialTheme.typography.labelMedium)
+                    val photo = original
+                    if (photo != null) {
+                        GlyphBoxPreview(photo, numbered.map { it.second }, numbered.map { it.first }, height = 160.dp)
+                    } else {
+                        GlyphScanThumbnail(record.glyphImageBase64, modifier = Modifier.fillMaxWidth().height(110.dp))
+                    }
+                    if (numbered.isEmpty()) Text("Region coordinates are unavailable for this scan.",
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                scan.regions.forEach { region ->
+                    val candidate = region.candidate
+                    val reference = candidate?.let { book?.referenceFor(it.twkmSign, it.referenceGraph) }
+                    HorizontalDivider()
+                    Text(region.label, style = MaterialTheme.typography.titleSmall)
+                    Text(candidate?.reportText() ?: "No match found in the saved results.",
+                        style = MaterialTheme.typography.bodySmall)
+                    if (reference != null) {
+                        val label = if (reference.graph == candidate.referenceGraph) "Drawing ID" else "Catalogue example"
+                        Text("$label ${reference.graph}", style = MaterialTheme.typography.labelMedium)
+                    }
+                    if (includeImages && (region.crop != null || reference != null)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val crop = region.crop
+                            val image = cleaned ?: original
+                            if (crop != null && image != null) {
+                                val painter = remember(crop, image) {
+                                    val (x, y, width, height) = crop.pixels(image.width, image.height)
+                                    BitmapPainter(image.asImageBitmap(), IntOffset(x, y), IntSize(width, height))
+                                }
+                                val label = if (cleaned != null) "Cleaned crop" else "Scan crop"
+                                Column(Modifier.weight(1f)) {
+                                    Text(label, style = MaterialTheme.typography.labelMedium)
+                                    Image(painter, "$label of region ${region.number}",
+                                        modifier = Modifier.fillMaxWidth().height(110.dp), contentScale = ContentScale.Fit)
+                                }
+                            }
+                            if (book != null && reference != null) Column(Modifier.weight(1f)) {
+                                val label = if (reference.graph == candidate.referenceGraph) "Catalogue reference" else "Catalogue example"
+                                Text(label, style = MaterialTheme.typography.labelMedium)
                                 Surface(color = Color.White, shape = MaterialTheme.shapes.small) {
                                     ReferenceDrawing(reference.graph, "Drawing ${reference.graph}",
                                         Modifier.fillMaxWidth().height(110.dp).padding(4.dp)) { book.imageFor(reference) }
                                 }
-                            } else {
-                                Text("Reference image unavailable", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
-                }
-                scan.regions.forEach { (label, candidate) ->
-                    HorizontalDivider()
-                    Text(label, style = MaterialTheme.typography.titleSmall)
-                    Text(candidate?.reportText() ?: "No match found in the saved results.",
-                        style = MaterialTheme.typography.bodySmall)
-                    val graph = candidate?.let { book?.referenceFor(it.twkmSign, it.referenceGraph)?.graph }
-                    if (graph != null) Text("Drawing ID $graph", style = MaterialTheme.typography.labelMedium)
                 }
                 if (scan.outcome == ReportOutcome.UNMATCHED && record.glyphResultNote.isNotBlank()) {
                     Text(record.glyphResultNote, style = MaterialTheme.typography.bodySmall)

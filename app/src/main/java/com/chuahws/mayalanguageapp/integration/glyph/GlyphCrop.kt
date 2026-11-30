@@ -1,5 +1,6 @@
 package com.chuahws.mayalanguageapp.integration.glyph
 
+import com.chuahws.mayalanguageapp.domain.model.GlyphScanRegion
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -19,6 +20,8 @@ data class GlyphCrop(val left: Float = 0f, val top: Float = 0f, val right: Float
         val b = ceil(bottom * height).toInt().coerceIn(y + 1, height)
         return intArrayOf(x, y, r - x, b - y)
     }
+    fun scanRegion(number: Int) = GlyphScanRegion(number, left.toDouble(), top.toDouble(), right.toDouble(), bottom.toDouble())
+
     companion object {
         fun between(x1: Float, y1: Float, x2: Float, y2: Float): GlyphCrop? {
             if (!listOf(x1, y1, x2, y2).all { it.isFinite() }) return null

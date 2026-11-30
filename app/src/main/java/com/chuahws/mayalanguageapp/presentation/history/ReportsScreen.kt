@@ -24,7 +24,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
 import com.chuahws.mayalanguageapp.domain.model.UsageAnalytics
-import com.chuahws.mayalanguageapp.domain.service.GlyphDisplayPolicy
 import com.chuahws.mayalanguageapp.presentation.components.AppGradientBackground
 import com.chuahws.mayalanguageapp.presentation.components.ClearSearchButton
 import com.chuahws.mayalanguageapp.presentation.components.GlyphScanThumbnail
@@ -76,13 +75,11 @@ internal fun ReportsScreen(
     }
     val days = remember(scans) { weeklyScanActivity(scans) }
     val activity = listOf(
-        "All recorded lookups: ${analytics.totalTranslations}",
-        "Image lookups: ${analytics.imageTranslations}",
-        "Saved items: ${analytics.savedWords}",
-        "Saved scans in the last 7 days: ${days.sumOf { it.total }}",
-        "Glyph scans in available history: ${scans.size}",
-        "Scans with a suggested reference in available history: ${scans.count { GlyphDisplayPolicy.visible(it.glyphCandidates).isNotEmpty() }}",
-        "Activity totals reflect the account. Scan breakdown covers the History entries available in the app.",
+        "Saved scans: ${days.sumOf { it.total }}",
+        "Reference for every region: ${days.sumOf { it.suggested - it.partial }}",
+        "Partial results: ${days.sumOf { it.partial }}",
+        "No reference: ${days.sumOf { it.unmatched }}",
+        "Counts cover the last 7 calendar days in available scan history.",
     )
     if (preview) {
         var reportScans by remember(activityMode) { mutableStateOf(selected.takeUnless { activityMode || it.isEmpty() }) }

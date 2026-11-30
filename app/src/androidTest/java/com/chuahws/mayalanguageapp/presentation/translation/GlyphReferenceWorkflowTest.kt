@@ -762,11 +762,12 @@ class GlyphReferenceWorkflowTest {
         val directory = File(context.cacheDir, "images").apply { mkdirs() }
         val file = File.createTempFile("single-outlined-glyph-", ".png", directory)
         val model = GlyphRecognitionViewModel(context.applicationContext as Application)
+        val saved = java.util.concurrent.atomic.AtomicReference<com.chuahws.mayalanguageapp.domain.model.GlyphScanCapture>()
         try {
             file.outputStream().use { large.compress(Bitmap.CompressFormat.PNG, 100, it) }
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
             compose.setContent { MayaTranslateTheme { GlyphPhotoScreen(
-                onRecordGlyphScan = { _, _ -> }, onToggleGlyphFavorite = {}, savedGlyphIds = emptySet(),
+                onRecordGlyphScan = { capture, _ -> saved.set(capture) }, onToggleGlyphFavorite = {}, savedGlyphIds = emptySet(),
                 onOpenHistory = {}, onOpenFavourites = {}, glyphModel = model,
             ) } }
             compose.runOnIdle { model.load(uri) }
@@ -781,6 +782,8 @@ class GlyphReferenceWorkflowTest {
             assertEquals(width, result.referenceComparisonImage?.width)
             assertEquals(height, result.referenceComparisonImage?.height)
             compose.onNodeWithContentDescription("Detected glyph region").assertExists()
+            compose.waitUntil(30_000) { saved.get() != null }
+            assertEquals(listOf(box.scanRegion(1)), saved.get().regions)
         } finally {
             original.recycle()
             large.recycle()

@@ -132,6 +132,7 @@ internal fun EnglishMeaningExploreCard(
                                             onSearchCompleted(
                                                 GlyphScanCapture(
                                                     previewBase64=preview,
+                                                    regions=listOf(chosen.scanRegion(1)),
                                                     candidates=matches.map {
                                                         GlyphScanCandidate(
                                                             twkmSign=it.reference.twkmSign,

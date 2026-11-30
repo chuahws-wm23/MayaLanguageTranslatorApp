@@ -25,7 +25,7 @@ class ReportActivityChartTest {
         val days = weeklyScanActivity(listOf(
             matched,
             matched.copy(createdAtMillis = date(1), glyphCandidates = emptyList()),
-            matched.copy(createdAtMillis = date(6)),
+            matched.copy(createdAtMillis = date(6), glyphRegionCount = 2),
             matched.copy(createdAtMillis = date(7)),
             matched.copy(createdAtMillis = now + 1),
             matched.copy(glyphScanRecord = false),
@@ -33,6 +33,7 @@ class ReportActivityChartTest {
         assertEquals(7, days.size)
         assertEquals(3, days.sumOf { it.total })
         assertEquals(1, days.first().suggested)
+        assertEquals(1, days.first().partial)
         assertEquals(1, days[5].unmatched)
         assertEquals(1, days.last().suggested)
     }

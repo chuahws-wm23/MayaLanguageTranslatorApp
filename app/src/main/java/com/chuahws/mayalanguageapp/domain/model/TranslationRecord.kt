@@ -17,4 +17,6 @@ data class TranslationRecord(
     val glyphScanKind: String = "",
     val glyphRegionCount: Int = 1,
     val glyphResultNote: String = "",
+    val glyphRegions: List<GlyphScanRegion> = emptyList(),
+    val glyphWorkingPreviewBase64: String = "",
 )

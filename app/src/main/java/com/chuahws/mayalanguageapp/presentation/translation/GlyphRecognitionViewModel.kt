@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.chuahws.mayalanguageapp.integration.glyph.GlyphScanPreviewCodec
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphScreenPhoto
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphWhitespaceDetector
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphRegionMatcher
@@ -75,6 +76,7 @@ internal data class GlyphUiState(
     val referenceMatches: List<GlyphEnglishMatch>? = null,
     val referenceComparisonImage: Bitmap? = null,
     val scanBoxes: List<GlyphCrop> = emptyList(),
+    val workingPreviewBase64: String = "",
     val referenceHints: List<String> = emptyList(),
     val crop: GlyphCrop = GlyphCrop(),
     val result: GlyphNetwork.Result? = null,
@@ -90,6 +92,13 @@ internal data class GlyphUiState(
     val model: GlyphModelMode = GlyphModelMode.RESEARCH_V4,
     val busy: Boolean = false,
     val message: String? = null,
+)
+
+private data class IsolatedComparison(
+    val matches: List<GlyphEnglishMatch>,
+    val hints: List<String>,
+    val croppedImage: Bitmap? = null,
+    val crop: GlyphCrop = GlyphCrop(),
 )
 
 private data class GlyphInferenceResult(
@@ -310,6 +319,7 @@ internal class GlyphRecognitionViewModel(
             resultV4 = null, resultV25 = null, multiple = emptyList(), individualComponents = false,
             resultRevision = 0, savedScan = null, saveError = null,
             assistedGrid = false, detectorNote = null, referenceComparisonImage = null, scanBoxes = emptyList(),
+            workingPreviewBase64 = "",
             multipleProgress = if (grid == null) "Finding glyph blocks…" else "Preparing grid…",
             message = null,
         )
@@ -320,6 +330,9 @@ internal class GlyphRecognitionViewModel(
                     withContext(Dispatchers.Default) { cleaned = GlyphScreenPhoto.clean(image) }
                 }
                 val workingImage = cleaned ?: image
+                val workingPreview = if (cleaned != null) withContext(Dispatchers.Default) {
+                    runCatching { GlyphScanPreviewCodec.encode(workingImage, GlyphCrop()) }.getOrDefault("")
+                } else ""
                 val (regions, detectorNote) = withContext(Dispatchers.Default) {
                     if (grid != null) {
                         GlyphPanelGrid.regions(snapshot.crop, grid.first, grid.second) to
@@ -377,7 +390,7 @@ internal class GlyphRecognitionViewModel(
                 }
                 if (request != version) return@launch
                 if (regions.isEmpty()) {
-                    if (allowSingleFallback && tryIsolatedPicture(workingImage, request)) return@launch
+                    if (allowSingleFallback && tryIsolatedPicture(workingImage, request, workingPreview)) return@launch
                     mutable.value = mutable.value.copy(
                         busy = false, multipleProgress = null, resultRevision = request,
                         message = if (allowSingleFallback) {
@@ -482,6 +495,7 @@ internal class GlyphRecognitionViewModel(
                     mutable.value = mutable.value.copy(
                         busy = false, multiple = results, multipleProgress = null, resultRevision = request,
                         assistedGrid = grid != null, detectorNote = detectorNote,
+                        workingPreviewBase64 = workingPreview,
                         message = null,
                     )
                 }
@@ -508,7 +522,8 @@ internal class GlyphRecognitionViewModel(
         val request=++version
         work?.cancel()
         mutable.value=snapshot.copy(busy=true,activeMode="single",referenceMatches=null,referenceHints=emptyList(),
-            multiple=emptyList(),message=null,detectorNote=null,referenceComparisonImage=null,scanBoxes=emptyList())
+            multiple=emptyList(),message=null,detectorNote=null,referenceComparisonImage=null,scanBoxes=emptyList(),
+            workingPreviewBase64="")
         work=viewModelScope.launch {
             try {
                 val result=withContext(Dispatchers.Default) {
@@ -518,9 +533,10 @@ internal class GlyphRecognitionViewModel(
                     compareIsolatedPicture(image)
                 }
                 if (request == version) mutable.value = mutable.value.copy(
-                    busy = false, referenceMatches = result.first, referenceHints = result.second,
-                    referenceComparisonImage = result.third, resultRevision = request,
-                ) else result.third?.takeUnless { it === image }?.recycle()
+                    busy = false, referenceMatches = result.matches, referenceHints = result.hints,
+                    referenceComparisonImage = result.croppedImage, resultRevision = request,
+                    scanBoxes = listOf(result.crop),
+                ) else result.croppedImage?.takeUnless { it === image }?.recycle()
             } catch(cancelled: CancellationException) { throw cancelled }
             catch(invalid: IllegalArgumentException) {
                 if(request==version)mutable.value=mutable.value.copy(busy=false,
@@ -533,7 +549,7 @@ internal class GlyphRecognitionViewModel(
         }
     }
 
-    private fun compareIsolatedPicture(image: Bitmap): Triple<List<GlyphEnglishMatch>, List<String>, Bitmap?> {
+    private fun compareIsolatedPicture(image: Bitmap): IsolatedComparison {
         val words=requireNotNull(GlyphEnglishMeaningCatalogue.fromAssetsOrNull(getApplication()))
         val sounds=requireNotNull(GlyphVisualCatalogue.fromAssetsOrNull(getApplication()))
         val original = words.search(image, sounds, 5)
@@ -541,9 +557,9 @@ internal class GlyphRecognitionViewModel(
         val decision = original.referenceDecision()
         if (decision in setOf(GlyphReferenceDecision.SHOW_REFERENCE, GlyphReferenceDecision.SYLLABLE_REFERENCE,
                 GlyphReferenceDecision.CATALOGUE_CONFLICT)) {
-            return Triple(original, hints, null)
+            return IsolatedComparison(original, hints)
         }
-        val crop = GlyphCaptionCrop.find(image) ?: return Triple(original, hints, null)
+        val crop = GlyphCaptionCrop.find(image) ?: return IsolatedComparison(original, hints)
         val (x, y, width, height) = crop.pixels(image.width, image.height)
         val glyph = Bitmap.createBitmap(image, x, y, width, height)
         var retained = false
@@ -551,14 +567,14 @@ internal class GlyphRecognitionViewModel(
             val retry = words.search(glyph, sounds, 5)
             if (retry.displayableReference() != null) {
                 retained = true
-                Triple(retry, hints, glyph)
-            } else Triple(original, hints, null)
+                IsolatedComparison(retry, hints, glyph, crop)
+            } else IsolatedComparison(original, hints)
         } finally {
             if (!retained && glyph !== image) glyph.recycle()
         }
     }
 
-    private suspend fun tryIsolatedPicture(image: Bitmap, request: Int): Boolean {
+    private suspend fun tryIsolatedPicture(image: Bitmap, request: Int, workingPreview: String): Boolean {
         val (box, unreadableHints) = withContext<Pair<GlyphCrop?, List<String>>?>(Dispatchers.Default) {
             if (GlyphPanelGuard.looksLikeDensePanel(image)) return@withContext null
             val detected = GlyphArtworkBounds.find(image)
@@ -590,6 +606,7 @@ internal class GlyphRecognitionViewModel(
                 mutable.value = mutable.value.copy(
                     busy = false, multipleProgress = null, referenceMatches = matches, referenceHints = hints,
                     referenceComparisonImage = preview, resultRevision = request,
+                    workingPreviewBase64 = workingPreview,
                 )
                 keepPreview = true
             }

@@ -177,4 +177,5 @@ private fun SavedVocabularyItem.asScan() = TranslationRecord(
     glyphScanRecord = true, glyphImageBase64 = glyphImageBase64,
     glyphCandidates = GlyphDisplayPolicy.visible(glyphCandidates), glyphScanKind = glyphScanKind,
     glyphRegionCount = glyphRegionCount, glyphResultNote = glyphResultNote,
+    glyphRegions = glyphRegions, glyphWorkingPreviewBase64 = glyphWorkingPreviewBase64,
 )

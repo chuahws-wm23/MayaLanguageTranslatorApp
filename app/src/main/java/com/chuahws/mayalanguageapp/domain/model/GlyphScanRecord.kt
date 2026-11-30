@@ -20,6 +20,15 @@ data class GlyphScanCandidate(
     val matchedReferenceDrawing: Boolean = false,
 )
 
+/** Region bounds in fractions of the oriented scan image, with one-based report numbering. */
+data class GlyphScanRegion(
+    val number: Int = 0,
+    val left: Double = 0.0,
+    val top: Double = 0.0,
+    val right: Double = 0.0,
+    val bottom: Double = 0.0,
+)
+
 /** A compact, user-triggered image-search event prepared for account History. */
 data class GlyphScanCapture(
     /** JPEG preview of the selected glyph (max 120KiB Base64). Not full resolution. */
@@ -28,11 +37,16 @@ data class GlyphScanCapture(
     val scanKind: String = "WORD_SIGN",
     val regionCount: Int = 1,
     val resultNote: String = "",
+    val regions: List<GlyphScanRegion> = emptyList(),
+    /** Bounded preview of the working image when screen-photo cleanup was applied. */
+    val workingPreviewBase64: String = "",
 ) {
     init {
         require(previewBase64.length <= 160_000)
-        require(candidates.size <= 10)
+        require(candidates.size <= 64)
         require(regionCount in 1..64)
+        require(regions.size <= 64)
+        require(workingPreviewBase64.length <= 160_000)
     }
 }
 
@@ -72,6 +86,8 @@ object GlyphScanRecords {
             glyphScanKind = capture.scanKind,
             glyphRegionCount = capture.regionCount,
             glyphResultNote = capture.resultNote.take(600),
+            glyphRegions = capture.regions,
+            glyphWorkingPreviewBase64 = capture.workingPreviewBase64,
         )
     }
 
@@ -96,6 +112,8 @@ object GlyphScanRecords {
             glyphRegionCount = history.glyphRegionCount,
             glyphScannedAtMillis = history.createdAtMillis,
             glyphResultNote = history.glyphResultNote,
+            glyphRegions = history.glyphRegions,
+            glyphWorkingPreviewBase64 = history.glyphWorkingPreviewBase64,
         )
     }
 

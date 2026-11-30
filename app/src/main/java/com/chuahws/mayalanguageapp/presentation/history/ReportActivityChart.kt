@@ -13,12 +13,19 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
-import com.chuahws.mayalanguageapp.domain.service.GlyphDisplayPolicy
+import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
-internal data class ScanDay(val label: String, val date: String, val suggested: Int, val unmatched: Int) {
+internal data class ScanDay(
+    val label: String,
+    val date: String,
+    val suggested: Int,
+    val unmatched: Int,
+    val partial: Int = 0,
+    val rangeDate: String = date,
+) {
     val total: Int get() = suggested + unmatched
 }
 
@@ -33,14 +40,18 @@ internal fun weeklyScanActivity(scans: List<TranslationRecord>, now: Long = Syst
     }
     val shortDay = SimpleDateFormat("EEE", Locale.getDefault())
     val fullDay = SimpleDateFormat("EEE, d MMM", Locale.getDefault())
+    val rangeDate = DateFormat.getDateInstance(DateFormat.MEDIUM)
     return List(7) {
         val from = start.timeInMillis
         val date = start.time
         start.add(Calendar.DAY_OF_YEAR, 1)
         val end = start.timeInMillis
         val dayScans = scans.filter { it.glyphScanRecord && it.createdAtMillis in from until end && it.createdAtMillis <= now }
-        val suggested = dayScans.count { GlyphDisplayPolicy.visible(it.glyphCandidates).isNotEmpty() }
-        ScanDay(shortDay.format(date).take(2), fullDay.format(date), suggested, dayScans.size - suggested)
+        val evidence = dayScans.map(TranslationRecord::reportEvidence)
+        val suggested = evidence.count { it.matchedCount > 0 }
+        val partial = evidence.count { it.outcome == ReportOutcome.PARTIAL }
+        ScanDay(shortDay.format(date).take(2), fullDay.format(date), suggested, dayScans.size - suggested,
+            partial, rangeDate.format(date))
     }
 }
 

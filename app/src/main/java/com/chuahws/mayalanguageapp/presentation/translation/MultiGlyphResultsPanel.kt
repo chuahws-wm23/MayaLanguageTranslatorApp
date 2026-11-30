@@ -29,6 +29,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -133,12 +134,13 @@ internal fun GlyphScanBoxes(bitmap: Bitmap, boxes: List<GlyphCrop>) {
 }
 
 @Composable
-private fun GlyphBoxPreview(
+internal fun GlyphBoxPreview(
     bitmap: Bitmap,
     boxes: List<GlyphCrop>,
     labels: List<Int>,
     selectedIndex: Int? = null,
     onRegionSelected: ((Int) -> Unit)? = null,
+    height: Dp = if (boxes.size == 1 && labels.isEmpty()) 240.dp else 300.dp,
 ) {
     val image = bitmap.asImageBitmap()
     val choose by rememberUpdatedState(onRegionSelected)
@@ -150,7 +152,7 @@ private fun GlyphBoxPreview(
             }
         }
     } else Modifier
-    Canvas(modifier = Modifier.fillMaxWidth().height(if (boxes.size == 1 && labels.isEmpty()) 240.dp else 300.dp)
+    Canvas(modifier = Modifier.fillMaxWidth().height(height)
         .background(Color(0xFF14231C))
         .then(touch).semantics {
             contentDescription = if (boxes.size == 1 && labels.isEmpty()) "Detected glyph region"

@@ -18,4 +18,6 @@ data class SavedVocabularyItem(
     val glyphRegionCount: Int = 1,
     val glyphScannedAtMillis: Long = 0L,
     val glyphResultNote: String = "",
+    val glyphRegions: List<GlyphScanRegion> = emptyList(),
+    val glyphWorkingPreviewBase64: String = "",
 )

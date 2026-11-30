@@ -3,6 +3,7 @@ package com.chuahws.mayalanguageapp.data.repository
 import com.chuahws.mayalanguageapp.domain.model.GlyphScanCandidate
 import com.chuahws.mayalanguageapp.domain.model.GlyphScanCapture
 import com.chuahws.mayalanguageapp.domain.model.GlyphScanRecords
+import com.chuahws.mayalanguageapp.domain.model.GlyphScanRegion
 import com.chuahws.mayalanguageapp.domain.model.SavedVocabularyItem
 import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
 import kotlinx.coroutines.test.runTest
@@ -30,6 +31,8 @@ class GlyphScanSavedHistoryTest {
             capture=GlyphScanCapture(
                 previewBase64="preview-jpeg-encoded",
                 candidates=listOf(candidate),
+                regions=listOf(GlyphScanRegion(1, .1, .2, .9, .8)),
+                workingPreviewBase64="cleaned-preview",
             ),
         )
 
@@ -56,6 +59,9 @@ class GlyphScanSavedHistoryTest {
         assertEquals("scan1",favorite.glyphSourceScanId)
         assertEquals("fire",favorite.englishText)
         assertEquals("preview-jpeg-encoded",favorite.glyphImageBase64)
+        val saved = repo.getSavedVocabulary("a").single()
+        assertEquals(original.glyphRegions, saved.glyphRegions)
+        assertEquals("cleaned-preview", saved.glyphWorkingPreviewBase64)
         assertTrue(favorite.glyphScanRecord)
         assertTrue(repo.getSavedVocabulary("b").isEmpty())
     }

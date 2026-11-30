@@ -118,17 +118,19 @@ internal fun GlyphPhotoScreen(
         val request=state.resultRevision
         try {
             val capture=withContext(Dispatchers.Default) {
-                val candidates=if(mode=="multiple")state.multiple.flatMap { region ->
+                val candidates=if(mode=="multiple")state.multiple.take(64).flatMap { region ->
                     listOfNotNull(region.englishMatches.displayableReference()).map { it to region.number }
                 } else listOfNotNull(state.referenceMatches.orEmpty().displayableReference()).map { it to 0 }
                 GlyphScanCapture(previewBase64=GlyphScanPreviewCodec.encode(image,GlyphCrop()),
-                    candidates=candidates.take(10).map { (match,number) -> GlyphScanCandidate(
+                    candidates=candidates.map { (match,number) -> GlyphScanCandidate(
                         twkmSign=match.reference.twkmSign,reading=match.reference.reading,
                         englishGloss=match.reference.english,visualOverlap=match.visualOverlap.toDouble(),
                         scholarlyLevel=match.reference.scholarlyLevel,regionIndex=number,
                         referenceGraph=match.reference.graph, matchedReferenceDrawing=match.identicalNormalizedDrawing) },
                     scanKind=if(mode=="multiple")"BLOCKS" else "WORD_SIGN",
-                    regionCount=state.multiple.size.coerceAtLeast(1),
+                    regionCount=state.multiple.size.coerceIn(1, 64),
+                    regions=state.scanBoxes.take(64).mapIndexed { index, crop -> crop.scanRegion(index + 1) },
+                    workingPreviewBase64=state.workingPreviewBase64,
                     resultNote=if(candidates.isEmpty()) state.message ?: state.referenceHints.joinToString(" ") else "")
             }
             if(request==glyphModel.state.value.resultRevision && !glyphModel.state.value.busy) {

@@ -3,6 +3,10 @@ package com.chuahws.mayalanguageapp.presentation.history
 import android.app.Activity
 import android.content.ContextWrapper
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Rect
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -35,20 +39,52 @@ import org.junit.runner.RunWith
 class ReportDeliveryTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun exportsTheWeeklyActivitySummaryOnOnePage() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val directory = requireNotNull(context.getExternalFilesDir("screenshots")).apply { mkdirs() }
+        val report = File(directory, "sample-activity-report.pdf")
+        val days = weeklyScanActivity(listOf(TranslationRecord(glyphScanRecord = true,
+            createdAtMillis = 1700000000000L)), now = 1700000060000L)
+        report.outputStream().use { output ->
+            writeReport(context, emptyList(), listOf("Saved scans: 1", "No reference: 1"), days, "Review the unmatched scan.", output)
+        }
+        ParcelFileDescriptor.open(report, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+            android.graphics.pdf.PdfRenderer(descriptor).use { assertEquals(1, it.pageCount) }
+        }
+    }
+
     @Suppress("DEPRECATION")
     @Test fun savesMixedEvidenceThenSharesTheSameReportWithoutImages() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val catalogue = requireNotNull(GlyphEnglishMeaningCatalogue.fromAssetsOrNull(context))
         val fire = catalogue.references.first { it.graph == "122bv" }
-        val drawing = catalogue.imageFor(fire)
-        val photo = try { GlyphScanPreviewCodec.encode(drawing, GlyphCrop()) } finally { drawing.recycle() }
+        val god = catalogue.references.first { it.twkmSign == 32 }
+        val fireDrawing = catalogue.imageFor(fire)
+        val godDrawing = catalogue.imageFor(god)
+        val photo = Bitmap.createBitmap(320, 160, Bitmap.Config.ARGB_8888)
+        val packed = try {
+            Canvas(photo).apply {
+                drawColor(Color.WHITE)
+                drawBitmap(fireDrawing, null, Rect(26, 24, 134, 132), null)
+                drawBitmap(godDrawing, null, Rect(186, 24, 294, 132), null)
+            }
+            GlyphScanPreviewCodec.encode(photo, GlyphCrop())
+        } finally {
+            fireDrawing.recycle()
+            godDrawing.recycle()
+            photo.recycle()
+        }
         val candidate = GlyphScanCandidate(fire.twkmSign, fire.reading, fire.english, 1.0,
             referenceGraph = fire.graph, matchedReferenceDrawing = true)
         val scan = TranslationRecord(translationId = "exact", glyphScanRecord = true,
-            createdAtMillis = 1700000000000L, glyphImageBase64 = photo, glyphCandidates = listOf(candidate))
-        val scans = listOf(scan, scan.copy(translationId = "suggested",
-            glyphCandidates = listOf(candidate.copy(visualOverlap = .93, matchedReferenceDrawing = false))),
-            scan.copy(translationId = "unmatched", glyphCandidates = emptyList(), glyphResultNote = "No clear glyph region found."))
+            createdAtMillis = 1700000000000L, glyphImageBase64 = packed, glyphScanKind = "BLOCKS", glyphRegionCount = 2,
+            glyphRegions = listOf(GlyphCrop(.075f, .125f, .425f, .85f).scanRegion(1),
+                GlyphCrop(.575f, .125f, .925f, .85f).scanRegion(2)),
+            glyphCandidates = listOf(candidate.copy(regionIndex = 1),
+                GlyphScanCandidate(god.twkmSign, god.reading, god.english, .93,
+                    regionIndex = 2, referenceGraph = god.graph)))
+        val scans = listOf(scan, scan.copy(translationId = "unmatched", glyphScanKind = "", glyphRegionCount = 1,
+            glyphRegions = emptyList(), glyphCandidates = emptyList(), glyphResultNote = "No clear glyph region found."))
 
         val directory = File(context.cacheDir, "reports").apply { mkdirs() }
         val saved = File.createTempFile("device-save-", ".pdf", directory)
@@ -77,6 +113,11 @@ class ReportDeliveryTest {
             }
             compose.onNode(hasText("Research note (optional)") and hasSetTextAction())
                 .performScrollTo().performTextReplacement("Museum object AML 01")
+            compose.onNodeWithText("Add a source or follow-up").performScrollTo().performClick()
+            compose.onNode(hasText("Image source or object ID") and hasSetTextAction())
+                .performScrollTo().performTextReplacement("Teaching collection")
+            compose.onNode(hasText("What to verify") and hasSetTextAction())
+                .performScrollTo().performTextReplacement("Check the second region")
             compose.onNodeWithText("Save PDF").performClick()
             compose.waitUntil(60_000) { compose.onAllNodesWithText("PDF saved.").fetchSemanticsNodes().isNotEmpty() }
             assertTrue(saved.length() > 1000)
