@@ -44,10 +44,10 @@ internal fun TranslationRecord.reportEvidence(): ScanReportEvidence {
     return ScanReportEvidence(this, regions)
 }
 
-internal fun GlyphScanCandidate.reportText() = buildList {
+internal fun GlyphScanCandidate.reportText(includeSign: Boolean = true) = buildList {
     add("Proposed reading: ${reading.ifBlank { "Unavailable" }}")
     add("English meaning: ${englishGloss.ifBlank { "Unavailable" }}")
-    if (twkmSign > 0) add("TWKM #$twkmSign")
+    if (includeSign && twkmSign > 0) add("TWKM #$twkmSign")
     if (matchedReferenceDrawing) add("A stored drawing matched this scan.")
     else if (GlyphDisplayPolicy.accepts(visualOverlap.toFloat())) {
         add("Visual similarity: ${GlyphDisplayPolicy.percent(visualOverlap.toFloat())}")
@@ -55,7 +55,8 @@ internal fun GlyphScanCandidate.reportText() = buildList {
 }.joinToString("\n")
 
 internal fun reportScanDate(scan: TranslationRecord): String =
-    if (scan.createdAtMillis > 0) DateFormat.getDateTimeInstance().format(Date(scan.createdAtMillis))
+    if (scan.createdAtMillis > 0) DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+        .format(Date(scan.createdAtMillis))
     else "Date unavailable"
 
 internal data class ReportResearchNote(val sign: Int, val reading: String, val note: ResearchNote)

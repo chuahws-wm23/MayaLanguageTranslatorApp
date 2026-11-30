@@ -5,10 +5,14 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import android.text.Layout
 import android.text.StaticLayout
 import android.text.TextPaint
+import androidx.core.content.res.ResourcesCompat
+import com.chuahws.mayalanguageapp.R
+import com.chuahws.mayalanguageapp.domain.service.GlyphDisplayPolicy
 import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphEnglishMeaningCatalogue
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphReferenceArtwork
@@ -36,86 +40,111 @@ internal fun writeReport(
     val catalogue = if (activity == null) {
         runCatching { GlyphEnglishMeaningCatalogue.fromAssetsOrNull(context) }.getOrNull()
     } else null
-    var pageNumber = 0
-    var page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, ++pageNumber).create())
-    var y = 45f
+    val left = 47f
+    val right = 548f
+    val bodyWidth = right - left
+    val ink = Color.rgb(43, 49, 42)
+    val jade = Color.rgb(36, 76, 61)
+    val ochre = Color.rgb(133, 82, 44)
+    val muted = Color.rgb(92, 86, 74)
+    val rule = Color.rgb(211, 202, 182)
+    val paper = Color.rgb(248, 245, 236)
+    val serif = Typeface.create("serif", Typeface.NORMAL)
+    val sans = ResourcesCompat.getFont(context, R.font.source_sans_regular) ?: Typeface.SANS_SERIF
+    val semibold = ResourcesCompat.getFont(context, R.font.source_sans_semibold) ?: Typeface.DEFAULT_BOLD
+    val italic = Typeface.create(serif, Typeface.ITALIC)
+    val designPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val imagePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    var pageNumber = 1
+    var page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, pageNumber).create())
+    var y = 85f
     var pageOpen = true
     var continuedScan: String? = null
-    val green = Color.rgb(21, 70, 56)
-    val designPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    fun drawPageAccent() {
-        designPaint.color = green
-        page.canvas.drawRect(0f, 0f, 595f, 9f, designPaint)
-        continuedScan?.let { label ->
-            page.canvas.drawText(label, 40f, 30f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = green
-                textSize = 10f
-            })
-        }
+
+    fun type(size: Float, color: Int, face: Typeface) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = size
+        this.color = color
+        typeface = face
     }
-    drawPageAccent()
-    val imagePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    val captionPaint = type(11f, jade, semibold)
+    val smallPaint = type(10f, muted, sans)
+    val imprintPaint = type(11f, jade, semibold)
+    fun line(from: Float, to: Float, at: Float, color: Int = rule) {
+        designPaint.color = color
+        designPaint.strokeWidth = .8f
+        page.canvas.drawLine(from, at, to, at, designPaint)
+    }
+    fun drawPageHeader() {
+        val baseline = if (pageNumber == 1) 55f else 42f
+        page.canvas.drawText("Maya Translate", left, baseline, imprintPaint)
+        val detail = if (pageNumber == 1) DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date())
+        else continuedScan
+        detail?.let {
+            page.canvas.drawText(it, right - smallPaint.measureText(it), baseline, smallPaint)
+        }
+        line(left, right, baseline + 9f)
+        line(left, left + 34f, baseline + 9f, ochre)
+    }
+    drawPageHeader()
     fun finishPage() {
-        designPaint.color = Color.rgb(205, 218, 210)
-        page.canvas.drawRect(40f, 792f, 555f, 793f, designPaint)
-        page.canvas.drawText("Maya Translate  •  $pageNumber", 40f, 810f,
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = green; textSize = 10f })
+        line(left, right, 793f)
+        val number = pageNumber.toString()
+        page.canvas.drawText(number, right - smallPaint.measureText(number), 811f, smallPaint)
         document.finishPage(page)
         pageOpen = false
     }
     fun reserve(height: Float) {
-        if (y + height <= 780f) return
+        if (y + height <= 776f) return
         finishPage()
         page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, ++pageNumber).create())
         pageOpen = true
-        drawPageAccent()
-        y = 45f
+        drawPageHeader()
+        y = 68f
     }
-    fun paragraph(value: String, size: Float = 12f, heading: Boolean = false) {
-        val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = size
-            color = if (heading) green else Color.DKGRAY
-            isFakeBoldText = heading
-        }
-        val layout = StaticLayout.Builder.obtain(value, 0, value.length, paint, 515)
+    fun paragraph(
+        value: String,
+        size: Float = 12f,
+        heading: Boolean = false,
+        color: Int = if (heading) jade else ink,
+        gap: Float = 7f,
+        face: Typeface = if (heading) serif else sans,
+    ) {
+        if (value.isBlank()) return
+        val paint = type(size, color, face)
+        val layout = StaticLayout.Builder.obtain(value, 0, value.length, paint, bodyWidth.toInt())
             .setAlignment(Layout.Alignment.ALIGN_NORMAL).setIncludePad(false).build()
         for (line in 0 until layout.lineCount) {
             val height = (layout.getLineBottom(line) - layout.getLineTop(line)).toFloat()
             reserve(height)
             val text = value.substring(layout.getLineStart(line), layout.getLineEnd(line)).trimEnd()
-            page.canvas.drawText(text, 40f, y + layout.getLineBaseline(line) - layout.getLineTop(line), paint)
+            page.canvas.drawText(text, left, y + layout.getLineBaseline(line) - layout.getLineTop(line), paint)
             y += height
         }
-        y += 8
+        y += gap
     }
     fun section(label: String) {
-        reserve(46f)
-        designPaint.color = Color.rgb(225, 236, 228)
-        val band = RectF(40f, y, 555f, y + 29f)
-        page.canvas.drawRoundRect(band, 6f, 6f, designPaint)
-        page.canvas.drawText(label, 51f, y + 19f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = green
-            textSize = 13f
-            isFakeBoldText = true
-        })
-        y += 39f
+        reserve(55f)
+        line(left, right, y)
+        y += 10f
+        paragraph(label, 18f, heading = true, gap = 8f)
     }
-    val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = green; textSize = 11f; isFakeBoldText = true }
-    val emptyImagePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.DKGRAY; textSize = 10f }
     fun drawImagePanel(bitmap: Bitmap?, label: String, x: Float, width: Float, height: Float) {
-        page.canvas.drawText(label, x, y + 12f, labelPaint)
-        val panel = RectF(x, y + 18f, x + width, y + 18f + height)
-        designPaint.color = Color.rgb(244, 247, 244)
-        page.canvas.drawRoundRect(panel, 7f, 7f, designPaint)
+        val panel = RectF(x, y, x + width, y + height)
+        designPaint.color = paper
+        page.canvas.drawRect(panel, designPaint)
         if (bitmap == null) {
-            page.canvas.drawText("Image unavailable", panel.left + 10f, panel.centerY(), emptyImagePaint)
+            val message = "Image unavailable"
+            page.canvas.drawText(message, panel.centerX() - smallPaint.measureText(message) / 2,
+                panel.centerY(), smallPaint)
         } else {
-            val scale = minOf((panel.width() - 16f) / bitmap.width, (panel.height() - 16f) / bitmap.height)
+            val scale = minOf((panel.width() - 20f) / bitmap.width, (panel.height() - 20f) / bitmap.height)
             val w = bitmap.width * scale
             val h = bitmap.height * scale
             page.canvas.drawBitmap(bitmap, null, RectF(panel.centerX() - w / 2, panel.centerY() - h / 2,
                 panel.centerX() + w / 2, panel.centerY() + h / 2), imagePaint)
         }
+        line(panel.left, panel.right, panel.bottom)
+        page.canvas.drawText(label, x, panel.bottom + 15f, captionPaint)
     }
     fun withReferenceImage(graph: String, fallback: () -> Bitmap, display: (Bitmap) -> Unit) {
         val licensed = GlyphReferenceArtwork.load(context, graph)
@@ -131,41 +160,44 @@ internal fun writeReport(
         val lead = scan.lead
         val reference = lead?.let { catalogue?.referenceFor(it.twkmSign, it.referenceGraph) }
         try {
-            val height = 142f
-            reserve(height + 32f)
-            drawImagePanel(preview, "Your scan image", 40f, if (lead == null) 515f else 250f, height)
+            val height = 132f
+            val gutter = 16f
+            val column = (bodyWidth - gutter) / 2
+            reserve(height + 27f)
+            drawImagePanel(preview, "Your scan image", left, if (lead == null) bodyWidth else column, height)
             if (lead != null) {
                 val label = if (reference?.graph == lead.referenceGraph) "Catalogue reference" else "Catalogue example"
-                if (reference == null || catalogue == null) drawImagePanel(null, label, 305f, 250f, height)
+                val x = left + column + gutter
+                if (reference == null || catalogue == null) drawImagePanel(null, label, x, column, height)
                 else withReferenceImage(reference.graph, { catalogue.imageFor(reference) }) {
-                    drawImagePanel(it, label, 305f, 250f, height)
+                    drawImagePanel(it, label, x, column, height)
                 }
             }
-            y += height + 29f
+            y += height + 26f
         } finally {
             preview?.recycle()
         }
     }
     try {
-        paragraph(if (activity != null) "Maya Glyph Activity Report" else "Maya Glyph Scan Report", 26f, true)
+        paragraph(if (activity != null) "Maya glyph activity report" else "Maya glyph scan report",
+            34f, heading = true, gap = 9f)
         if (activity != null) {
             section("Activity at a glance")
-            paragraph("Generated ${DateFormat.getDateTimeInstance().format(Date())}")
             activity.forEach { paragraph(it) }
             if (activityDays.isNotEmpty()) {
                 reserve(166f)
                 section("Saved scans · last 7 days")
                 val peak = activityDays.maxOf { it.total }.coerceAtLeast(1)
-                val interval = 515f / activityDays.size
+                val interval = bodyWidth / activityDays.size
                 val bottom = y + 66f
                 val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.DKGRAY; textSize = 9f }
                 activityDays.forEachIndexed { index, day ->
-                    val x = 46f + index * interval
+                    val x = left + 6f + index * interval
                     val topSuggested = bottom - 52f * day.suggested / peak
                     val topTotal = bottom - 52f * day.total / peak
-                    designPaint.color = Color.rgb(140, 102, 48)
+                    designPaint.color = ochre
                     page.canvas.drawRect(x, topTotal, x + 24f, topSuggested, designPaint)
-                    designPaint.color = green
+                    designPaint.color = jade
                     page.canvas.drawRect(x, topSuggested, x + 24f, bottom, designPaint)
                     page.canvas.drawText(day.total.toString(), x, topTotal - 4f, labelPaint)
                     page.canvas.drawText(day.date, x, bottom + 13f, labelPaint)
@@ -174,50 +206,89 @@ internal fun writeReport(
                 paragraph("Green: suggested reference    Ochre: no suggestion", 10f)
             }
         } else {
-            paragraph("${scans.size} selected ${if (scans.size == 1) "scan" else "scans"}")
             val outcomes = ReportOutcome.entries.mapNotNull { status ->
-                scans.count { it.outcome == status }.takeIf { it > 0 }?.let { "${status.label} · $it" }
+                val count = scans.count { it.outcome == status }
+                if (count == 0) null else when (status) {
+                    ReportOutcome.MATCHED -> "$count ${if (count == 1) "drawing match" else "drawing matches"}"
+                    ReportOutcome.SUGGESTED -> "$count ${if (count == 1) "suggestion" else "suggestions"}"
+                    ReportOutcome.PARTIAL -> "$count with partial results"
+                    ReportOutcome.UNMATCHED -> "$count without a match"
+                }
             }
-            paragraph(outcomes.joinToString("   |   "), 11f, true)
-            paragraph(REPORT_READING_NOTE)
+            paragraph("${scans.size} ${if (scans.size == 1) "scan" else "scans"} · ${outcomes.joinToString(" · ")}",
+                12f, color = muted, gap = 9f)
+            paragraph(REPORT_READING_NOTE, 11f, color = muted, gap = 8f)
+            paragraph("Text Database and Dictionary of Classic Mayan (TWKM), University of Bonn",
+                10f, color = muted, gap = 2f)
+            paragraph(REPORT_CATALOGUE_URL, 10f, color = muted, gap = 16f)
             scans.forEachIndexed { index, scan ->
                 continuedScan = null
-                reserve(if (includeImages) 280f else 112f)
+                reserve(if (includeImages) 272f else 112f)
                 val scanLabel = if (scans.size > 1) "Scan ${index + 1} of ${scans.size}" else "Scan details"
-                section(scanLabel)
                 continuedScan = "$scanLabel · continued"
-                paragraph(scan.outcome.label, 16f, true)
-                paragraph(reportScanDate(scan.record))
-                if (scan.regions.size > 1) paragraph("${scan.matchedCount} of ${scan.regions.size} regions with a reference")
+                val lead = scan.lead
+                val multiple = scan.regions.size > 1
+                line(left, right, y)
+                y += 10f
+                paragraph("$scanLabel · ${reportScanDate(scan.record)}", 11f, color = muted, gap = 4f)
+                val reading = lead?.reading?.takeIf(String::isNotBlank)
+                val title = when {
+                    multiple -> "Multi-glyph scan"
+                    reading != null -> reading
+                    else -> "Unidentified glyph"
+                }
+                paragraph(title, 26f, heading = true, gap = 4f)
+                if (!multiple) lead?.englishGloss?.let {
+                    paragraph(it, 17f, color = ink, gap = 5f, face = italic)
+                }
+                val outcomeColor = if (scan.outcome == ReportOutcome.MATCHED) jade else ochre
+                paragraph(scan.outcome.label, 12f, color = outcomeColor, gap = 8f, face = semibold)
                 if (includeImages) scanImages(scan)
+                if (multiple) paragraph("${scan.matchedCount} of ${scan.regions.size} regions with a reference", 11f,
+                    color = muted, gap = 12f)
 
-                if (scan.outcome == ReportOutcome.UNMATCHED && scan.record.glyphResultNote.isNotBlank()) {
-                    paragraph(scan.record.glyphResultNote)
+                if (scan.outcome == ReportOutcome.UNMATCHED) {
+                    scan.record.glyphResultNote.takeIf(String::isNotBlank)?.let { paragraph(it) }
                 }
                 scan.regions.forEach { (label, candidate) ->
-                    reserve(if (candidate == null) 55f else 105f)
-                    paragraph(label, 14f, true)
-                    paragraph(candidate?.reportText() ?: "No match found in the saved results.")
-                    val reference = candidate?.let { catalogue?.referenceFor(it.twkmSign, it.referenceGraph) }
-                    if (reference != null && catalogue != null) {
-                        val caption = if (candidate.referenceGraph == reference.graph) "Drawing ID" else "Catalogue example"
-                        paragraph("$caption: ${reference.graph}", 10f, heading = true)
-                        if (includeImages && candidate != scan.lead) {
-                            reserve(107f)
-                            withReferenceImage(reference.graph, { catalogue.imageFor(reference) }) {
-                                drawImagePanel(it, "Catalogue reference", 40f, 180f, 82f)
+                    if (multiple) {
+                        reserve(if (candidate == null) 46f else 105f)
+                        paragraph(label, 16f, heading = true, gap = 4f)
+                        paragraph(candidate?.reportText(includeSign = false) ?: "No match found in the saved results.")
+                    } else if (candidate != null && !candidate.matchedReferenceDrawing &&
+                        GlyphDisplayPolicy.accepts(candidate.visualOverlap.toFloat())) {
+                        paragraph("Visual similarity ${GlyphDisplayPolicy.percent(candidate.visualOverlap.toFloat())}",
+                            11f, color = muted, gap = 5f)
+                    }
+                    if (candidate != null && candidate.twkmSign > 0) {
+                        val reference = catalogue?.referenceFor(candidate.twkmSign, candidate.referenceGraph)
+                        val graph = reference?.graph ?: candidate.referenceGraph
+                        val identifier = buildString {
+                            append("TWKM #${candidate.twkmSign}")
+                            if (graph.isNotBlank()) {
+                                val label = if (candidate.referenceGraph == graph) "Drawing ID" else "Catalogue example"
+                                append(" · $label $graph")
                             }
-                            y += 109f
                         }
-                        val attribution = GlyphDrawingEvidence.find(context, reference.graph)?.source ?: reference.drawingSource
-                        if (attribution != null) {
-                            paragraph("${attribution.creator} · ${attribution.license}", 10f)
-                            if (attribution.adaptation.isNotBlank()) paragraph(attribution.adaptation, 10f)
-                            paragraph(attribution.sourceUrl, 10f)
+                        paragraph(identifier, 11f, color = jade, gap = 5f, face = semibold)
+                        if (reference != null && catalogue != null) {
+                            if (includeImages && candidate != lead) {
+                                reserve(109f)
+                                withReferenceImage(reference.graph, { catalogue.imageFor(reference) }) {
+                                    drawImagePanel(it, "Catalogue reference", left, 180f, 82f)
+                                }
+                                y += 109f
+                            }
+                            val attribution = GlyphDrawingEvidence.find(context, reference.graph)?.source ?: reference.drawingSource
+                            if (attribution != null) {
+                                paragraph("${attribution.creator} · ${attribution.license}", 10f, color = muted, gap = 3f)
+                                if (attribution.adaptation.isNotBlank()) paragraph(attribution.adaptation, 10f, color = muted, gap = 3f)
+                                paragraph(attribution.sourceUrl, 10f, color = muted, gap = 10f)
+                            }
                         }
                     }
                 }
-                y += 8f
+                y += 12f
             }
             continuedScan = null
         }
@@ -235,12 +306,6 @@ internal fun writeReport(
             reserve(64f)
             section("Research note")
             paragraph(note.trim().take(2000))
-        }
-        if (activity == null) {
-            reserve(85f)
-            section("Reference source")
-            paragraph("Text Database and Dictionary of Classic Mayan (TWKM), University of Bonn")
-            paragraph(REPORT_CATALOGUE_URL)
         }
         finishPage()
         document.writeTo(output)
