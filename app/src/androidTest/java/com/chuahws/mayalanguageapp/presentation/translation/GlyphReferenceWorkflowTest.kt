@@ -448,7 +448,9 @@ class GlyphReferenceWorkflowTest {
 
     @Test fun reportsCanSelectHistoryOrPreviewActivity() {
         val records = listOf(
-            TranslationRecord(translationId = "report-a", glyphScanRecord = true, createdAtMillis = 1700000000000),
+            TranslationRecord(translationId = "report-a", glyphScanRecord = true, createdAtMillis = 1700000000000,
+                glyphCandidates = listOf(GlyphScanCandidate(twkmSign = 122, reading = "K’AK’", englishGloss = "fire",
+                    visualOverlap = .98, referenceGraph = "122bv"))),
             TranslationRecord(translationId = "report-b", glyphScanRecord = true, createdAtMillis = 1700000100000),
         )
         compose.setContent { MayaTranslateTheme {
@@ -457,12 +459,17 @@ class GlyphReferenceWorkflowTest {
             )
         } }
         compose.onNodeWithText("Preview PDF · 0 selected").assertIsNotEnabled()
-        compose.onNodeWithText("Select all available scans").performClick()
+        compose.onNodeWithText("With reference").performScrollTo().performClick()
+        compose.onNodeWithText("Select shown scans").performScrollTo().performClick()
+        compose.onNodeWithText("No match", substring = false).performScrollTo().performClick()
+        compose.onNodeWithText("Select shown scans").performScrollTo().performClick()
         compose.onNodeWithText("Preview PDF · 2 selected").performClick()
         compose.onNodeWithText("Scan report preview").assertExists()
         compose.onNodeWithText("Save PDF").assertIsEnabled()
         compose.onNodeWithText("Without match").assertExists()
-        compose.onAllNodesWithText("View region results").onFirst().performScrollTo().performClick()
+        compose.onNode(hasScrollToIndexAction() and hasAnyAncestor(isDialog()))
+            .performScrollToNode(hasText("View region results"))
+        compose.onAllNodesWithText("View region results").onFirst().performClick()
         compose.onNodeWithText("No match found in the saved results.").performScrollTo().assertExists()
         screenshot("scan-report-visual-preview", dialog = true)
         compose.onNodeWithText("Close").performClick()

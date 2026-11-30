@@ -17,6 +17,7 @@ data class GlyphScanCandidate(
     val regionIndex: Int = 0,
     /** Exact catalogue drawing, when recorded by the scan. Older candidates may only have a sign ID. */
     val referenceGraph: String = "",
+    val matchedReferenceDrawing: Boolean = false,
 )
 
 /** A compact, user-triggered image-search event prepared for account History. */

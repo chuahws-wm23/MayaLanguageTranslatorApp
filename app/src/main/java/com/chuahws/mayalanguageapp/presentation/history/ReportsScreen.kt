@@ -4,11 +4,16 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -21,9 +26,15 @@ import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
 import com.chuahws.mayalanguageapp.domain.model.UsageAnalytics
 import com.chuahws.mayalanguageapp.domain.service.GlyphDisplayPolicy
 import com.chuahws.mayalanguageapp.presentation.components.AppGradientBackground
+import com.chuahws.mayalanguageapp.presentation.components.ClearSearchButton
 import com.chuahws.mayalanguageapp.presentation.components.GlyphScanThumbnail
 import com.chuahws.mayalanguageapp.presentation.components.EmptyStatePanel
 import com.chuahws.mayalanguageapp.presentation.components.SectionLabel
+
+private enum class ReportSelectionFilter(val label: String) {
+    ALL("All scans"), FOUND("With reference"), UNMATCHED("No match")
+}
+private val reportSignPrefix = Regex("^(?:TWKM\\s*#?\\s*|#\\s*)(?=\\d)", RegexOption.IGNORE_CASE)
 
 @Composable
 internal fun ReportsScreen(
@@ -41,7 +52,28 @@ internal fun ReportsScreen(
     LaunchedEffect(startWithActivity) { activityMode = startWithActivity }
     var selection by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     var preview by rememberSaveable { mutableStateOf(false) }
-    val selected = scans.filter { it.translationId in selection }
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf(ReportSelectionFilter.ALL) }
+    val focus = LocalFocusManager.current
+    val evidence = remember(scans) { scans.map(TranslationRecord::reportEvidence) }
+    val selectionIds = remember(selection) { selection.toSet() }
+    val selected = scans.filter { it.translationId in selectionIds }
+    val visible = remember(evidence, query, filter) {
+        val term = query.trim().replace(reportSignPrefix, "")
+        evidence.filter { item ->
+            val outcomeMatches = when (filter) {
+                ReportSelectionFilter.ALL -> true
+                ReportSelectionFilter.FOUND -> item.lead != null
+                ReportSelectionFilter.UNMATCHED -> item.lead == null
+            }
+            outcomeMatches && (term.isEmpty() || item.regions.any { region ->
+                region.candidate?.let { item ->
+                    item.reading.contains(term, ignoreCase = true) || item.englishGloss.contains(term, ignoreCase = true) ||
+                        item.twkmSign.toString().startsWith(term) || item.referenceGraph.contains(term, ignoreCase = true)
+                } == true
+            })
+        }
+    }
     val days = remember(scans) { weeklyScanActivity(scans) }
     val activity = listOf(
         "All recorded lookups: ${analytics.totalTranslations}",
@@ -52,8 +84,16 @@ internal fun ReportsScreen(
         "Scans with a suggested reference in available history: ${scans.count { GlyphDisplayPolicy.visible(it.glyphCandidates).isNotEmpty() }}",
         "Activity totals reflect the account. Scan breakdown covers the History entries available in the app.",
     )
-    if (preview && (activityMode || selected.isNotEmpty())) {
-        ReportPreview(selected, activity = activity.takeIf { activityMode }, activityDays = days.takeIf { activityMode }.orEmpty()) { preview = false }
+    if (preview) {
+        var reportScans by remember(activityMode) { mutableStateOf(selected.takeUnless { activityMode || it.isEmpty() }) }
+        val reportActivity = remember(activityMode) { activity.takeIf { activityMode } }
+        val reportDays = remember(activityMode) { days.takeIf { activityMode }.orEmpty() }
+        if (reportActivity != null || reportScans != null) {
+            ReportPreview(reportScans.orEmpty(), reportActivity, reportDays) { preview = false }
+        } else LaunchedEffect(loading, selected) {
+            if (selected.isNotEmpty()) reportScans = selected
+            else if (!loading) preview = false
+        }
     }
     AppGradientBackground {
         Column(Modifier.fillMaxSize()) {
@@ -107,16 +147,40 @@ internal fun ReportsScreen(
                             "Scan a glyph to start a report, or switch to Overall activity.",
                             actionLabel = "Scan a glyph", onAction = onOpenScan,
                         ) else {
-                            SectionLabel("Select scans", "${selected.size} of ${scans.size} selected")
-                            TextButton(onClick = {
-                                selection = if (selected.size == scans.size) arrayListOf()
-                                else ArrayList(scans.map { it.translationId })
-                            }) { Text(if (selected.size == scans.size) "Clear selection" else "Select all available scans") }
+                            SectionLabel("Select scans", "${selected.size} selected · ${visible.size} shown")
+                            OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                                label = { Text("Search scans") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                                trailingIcon = { ClearSearchButton(query) { query = "" } },
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ReportSelectionFilter.entries.forEach { option ->
+                                    FilterChip(filter == option, { filter = option }, { Text(option.label) })
+                                }
+                            }
+                            val shownIds = visible.map { it.record.translationId }.toSet()
+                            val allShownSelected = shownIds.isNotEmpty() && selectionIds.containsAll(shownIds)
+                            val hiddenSelection = selected.any { it.translationId !in shownIds }
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(enabled = shownIds.isNotEmpty(), onClick = {
+                                    selection = ArrayList(if (allShownSelected) selection - shownIds else (selection + shownIds).distinct())
+                                }) {
+                                    Text(when {
+                                        allShownSelected && !hiddenSelection -> "Clear selection"
+                                        allShownSelected -> "Deselect shown scans"
+                                        shownIds.size == scans.size -> "Select all available scans"
+                                        else -> "Select shown scans"
+                                    })
+                                }
+                                if (hiddenSelection) TextButton(onClick = { selection = arrayListOf() }) { Text("Clear selection") }
+                            }
+                            if (visible.isEmpty()) Text("No scans match these filters.", style = MaterialTheme.typography.bodyMedium)
                         }
                     }
-                    items(scans, key = { it.translationId }) { scan ->
-                        val checked = scan.translationId in selection
-                        val best = GlyphDisplayPolicy.visible(scan.glyphCandidates).firstOrNull()
+                    items(visible, key = { it.record.translationId }) { evidence ->
+                        val scan = evidence.record
+                        val checked = scan.translationId in selectionIds
+                        val best = evidence.lead
                         OutlinedCard(
                             modifier = Modifier.fillMaxWidth().toggleable(checked, role = Role.Checkbox) { mark ->
                                 selection = ArrayList(selection.filterNot { it == scan.translationId }).apply {
@@ -131,9 +195,11 @@ internal fun ReportsScreen(
                                 GlyphScanThumbnail(scan.glyphImageBase64, side = 56.dp)
                                 Column(Modifier.weight(1f)) {
                                     Text(best?.reading ?: "Unidentified glyph", style = MaterialTheme.typography.titleSmall)
+                                    best?.englishGloss?.takeIf { it.isNotBlank() }?.let {
+                                        Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    Text(evidence.outcome.label, style = MaterialTheme.typography.labelMedium, color = colors.primary)
                                     Text(reportScanDate(scan), style = MaterialTheme.typography.bodySmall)
-                                    Text(if (best == null) "No suggestion" else "TWKM #${best.twkmSign}",
-                                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                 }
                                 Checkbox(checked, onCheckedChange = null)
                             }
@@ -156,7 +222,7 @@ internal fun ReportsScreen(
                         ) {
                             Text(if (activityMode) "Preview activity PDF" else "Preview PDF · ${selected.size} selected")
                             Spacer(Modifier.width(8.dp))
-                            Icon(Icons.Rounded.ArrowForward, null, Modifier.size(18.dp))
+                            Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, Modifier.size(18.dp))
                         }
                     }
                 }

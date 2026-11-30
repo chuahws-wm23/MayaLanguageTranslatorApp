@@ -126,7 +126,7 @@ internal fun GlyphPhotoScreen(
                         twkmSign=match.reference.twkmSign,reading=match.reference.reading,
                         englishGloss=match.reference.english,visualOverlap=match.visualOverlap.toDouble(),
                         scholarlyLevel=match.reference.scholarlyLevel,regionIndex=number,
-                        referenceGraph=match.reference.graph) },
+                        referenceGraph=match.reference.graph, matchedReferenceDrawing=match.identicalNormalizedDrawing) },
                     scanKind=if(mode=="multiple")"BLOCKS" else "WORD_SIGN",
                     regionCount=state.multiple.size.coerceAtLeast(1),
                     resultNote=if(candidates.isEmpty()) state.message ?: state.referenceHints.joinToString(" ") else "")

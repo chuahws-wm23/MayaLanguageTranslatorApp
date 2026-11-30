@@ -140,6 +140,7 @@ internal fun EnglishMeaningExploreCard(
                                                             visualOverlap=it.visualOverlap.toDouble(),
                                                             scholarlyLevel=it.reference.scholarlyLevel,
                                                             referenceGraph=it.reference.graph,
+                                                            matchedReferenceDrawing=it.identicalNormalizedDrawing,
                                                         )
                                                     },
                                                 )
