@@ -1,6 +1,8 @@
 package com.chuahws.mayalanguageapp.data.repository
 
+import com.google.firebase.firestore.AggregateSource
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.Source
@@ -47,6 +49,23 @@ internal class FirestoreCommunityRepository(
         val documents = (after?.let(ordered::startAfter) ?: ordered).get(Source.SERVER).await().documents
         return CommunityPage(documents.mapNotNull(DocumentSnapshot::toPost),
             documents.lastOrNull().takeIf { documents.size == PAGE_SIZE.toInt() })
+    }
+
+    suspend fun countPublishedQuestions(userId: String): Long {
+        val ownPosts = questions.whereEqualTo("authorId", userId)
+            .orderBy(FieldPath.documentId()).limit(PAGE_SIZE)
+        val firstPageCount = ownPosts.count().get(AggregateSource.SERVER).await().count
+        if (firstPageCount < PAGE_SIZE) return firstPageCount
+
+        // Forum rules cap every list request. Follow the cursor for authors with more than one page.
+        var cursor: DocumentSnapshot? = null
+        var total = 0L
+        while (true) {
+            val page = (cursor?.let(ownPosts::startAfter) ?: ownPosts).get(Source.SERVER).await()
+            total += page.size()
+            if (page.size().toLong() < PAGE_SIZE) return total
+            cursor = page.documents.last()
+        }
     }
 
     suspend fun image(questionId: String): String? =

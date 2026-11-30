@@ -1,12 +1,13 @@
 package com.chuahws.mayalanguageapp.presentation.history
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
@@ -65,7 +66,7 @@ internal fun ReportActivityChart(days: List<ScanDay>) {
     OutlinedCard(Modifier.fillMaxWidth(), colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Scan activity", style = MaterialTheme.typography.titleLarge)
-            Text("Last 7 days · available History", style = MaterialTheme.typography.bodySmall)
+            Text("Last 7 days", style = MaterialTheme.typography.bodySmall)
             if (days.all { it.total == 0 }) {
                 Text("No saved scans in this period.", style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -75,15 +76,15 @@ internal fun ReportActivityChart(days: List<ScanDay>) {
                 days.forEachIndexed { index, day ->
                     Column(
                         Modifier.weight(1f).semantics {
-                            contentDescription = "${day.date}: ${day.total} scans, ${day.suggested} with a suggestion"
-                        }.clickable { picked = index },
+                            contentDescription = day.date
+                        }.selectable(selected = picked == index, onClick = { picked = index }),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Text(day.total.toString(), style = MaterialTheme.typography.labelSmall)
-                        Box(Modifier.fillMaxWidth().height(76.dp).background(
-                            MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(6.dp),
-                        ), contentAlignment = Alignment.BottomCenter) {
+                        Box(Modifier.fillMaxWidth().height(76.dp).clip(RoundedCornerShape(6.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
+                            contentAlignment = Alignment.BottomCenter) {
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.Bottom) {
                                 Spacer(Modifier.fillMaxWidth().height(76.dp * (day.unmatched.toFloat() / peak)).background(unmatchedColor))
                                 Spacer(Modifier.fillMaxWidth().height(76.dp * (day.suggested.toFloat() / peak)).background(suggestedColor))
@@ -94,12 +95,12 @@ internal fun ReportActivityChart(days: List<ScanDay>) {
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ChartLegend("Suggested", suggestedColor)
-                ChartLegend("No suggestion", unmatchedColor)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                ChartLegend("With a reference", suggestedColor)
+                ChartLegend("No reference", unmatchedColor)
             }
             val day = days[picked]
-            Text("${day.date} · ${day.suggested} suggested, ${day.unmatched} without a suggestion",
+            Text("${day.date} · ${day.suggested} with a reference, ${day.unmatched} without",
                 style = MaterialTheme.typography.bodySmall)
         }
     }

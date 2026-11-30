@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut, sendPasswordResetEmail, confirmPasswordReset } from 'firebase/auth';
-import { getFirestore, connectFirestoreEmulator, doc, setDoc, getDocFromServer, updateDoc, deleteDoc, collection, query, where, getDocsFromServer, getCountFromServer, increment, limit, orderBy, runTransaction, serverTimestamp, writeBatch, terminate } from 'firebase/firestore';
+import { getFirestore, connectFirestoreEmulator, doc, documentId, setDoc, getDocFromServer, updateDoc, deleteDoc, collection, query, where, getDocsFromServer, getCountFromServer, increment, limit, orderBy, startAfter, runTransaction, serverTimestamp, writeBatch, terminate } from 'firebase/firestore';
 const projectId = 'demo-maya-glyph-validation';
 let env; const clients=[];
 async function client(name) {
@@ -99,6 +99,37 @@ test('clearing glyph history leaves favourite copies and legacy translations', a
   assert.equal((await getDocsFromServer(scans)).size, 0);
   assert.equal((await getDocFromServer(text)).data().sourceText, 'water');
   assert.equal((await getDocFromServer(favourite)).data().glyphCandidates[0].referenceGraph, '122bv');
+});
+
+test('forum activity counts a member’s published discussions across bounded pages', async () => {
+  const a = await client('activity-posts');
+  const uid = (await createUserWithEmailAndPassword(a.auth, 'activity-posts@example.test', 'GlyphTest123!')).user.uid;
+  const name = 'Glyph reader';
+  await setDoc(doc(a.db, 'users', uid), { userId: uid, displayName: name, role: 'user', accountStatus: 'active' });
+  const questions = collection(a.db, 'communityQuestions');
+  const page = query(questions, where('authorId', '==', uid), orderBy(documentId()), limit(20));
+  assert.equal((await getCountFromServer(page)).data().count, 0);
+
+  const ids = Array.from({ length: 22 }, () => randomUUID());
+  for (let start = 0; start < ids.length; start += 8) {
+    const batch = writeBatch(a.db);
+    for (const id of ids.slice(start, start + 8)) {
+      batch.set(doc(questions, id), {
+        authorId: uid, authorName: name, body: 'Can someone identify this glyph?',
+        title: 'Glyph identification', hasImage: false, createdAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+    if (start === 0) assert.equal((await getCountFromServer(page)).data().count, 8);
+  }
+  await setDoc(doc(a.db, 'communityQuestions', ids[0], 'replies', randomUUID()), {
+    authorId: uid, authorName: name, body: 'Here is another possible reading.', createdAt: serverTimestamp(),
+  });
+  assert.equal((await getCountFromServer(page)).data().count, 20);
+  const first = await getDocsFromServer(page);
+  const second = await getDocsFromServer(query(page, startAfter(first.docs.at(-1))));
+  assert.equal(second.size, 2);
+  assert.deepEqual([...first.docs, ...second.docs].map(post => post.id).sort(), ids.sort());
 });
 
 test('signed-in members post with optional photos and replies immediately', async () => {

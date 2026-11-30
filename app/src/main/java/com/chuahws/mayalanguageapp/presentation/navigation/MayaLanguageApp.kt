@@ -285,6 +285,12 @@ private fun MainShell(
         initialValue = DrawerValue.Closed,
     )
     val scope = rememberCoroutineScope()
+    val communityRepository = remember(firebaseConfigured) {
+        if (firebaseConfigured) FirestoreCommunityRepository() else null
+    }
+    val loadForumPostCount: (suspend () -> Long)? = remember(communityRepository, userId) {
+        communityRepository?.let { repository -> suspend { repository.countPublishedQuestions(userId) } }
+    }
     val glyphModel: GlyphRecognitionViewModel = viewModel(key = "glyph-photo-$userId")
     val activity = LocalActivity.current
     DisposableEffect(glyphModel, activity) {
@@ -616,16 +622,12 @@ private fun MainShell(
                                 onOpenResearchNotes = { openRelated(AppPage.NOTES) },
                             )
 
-                        AppPage.COMMUNITY -> {
-                            val repository = remember(firebaseConfigured) {
-                                if (firebaseConfigured) FirestoreCommunityRepository() else null
-                            }
+                        AppPage.COMMUNITY ->
                             CommunityScreen(
-                                repository = repository,
+                                repository = communityRepository,
                                 userId = userId,
                                 canModerate = state.profile?.role == "admin",
                             )
-                        }
 
                         AppPage.SAVED ->
                             SavedScreen(
@@ -673,16 +675,11 @@ private fun MainShell(
                             AnalyticsScreen(
                                 history = state.history,
                                 saved = state.savedVocabulary,
-                                onDelete = appDataViewModel::deleteHistory,
-                                onClearActivity = appDataViewModel::clearGlyphHistory,
-                                onToggleFavourite = appDataViewModel::toggleGlyphFavorite,
                                 onOpenScan = { openRelated(AppPage.IMAGE_TRANSLATION) },
-                                onOpenFavourites = { openRelated(AppPage.SAVED) },
-                                onOpenReference = ::openReference,
+                                onOpenHistory = { openRelated(AppPage.HISTORY) },
+                                onOpenForum = { openRelated(AppPage.COMMUNITY) },
+                                loadForumPostCount = loadForumPostCount,
                                 loading = state.loading,
-                                clearing = state.clearingGlyphHistory,
-                                deletingIds = state.deletingHistoryIds,
-                                updatingFavouriteIds = state.updatingFavouriteIds,
                                 onOpenReports = {
                                     openRelated(AppPage.REPORTS)
                                     reportsStartWithActivity = true

@@ -1,16 +1,16 @@
 package com.chuahws.mayalanguageapp.presentation.analytics
 
 import android.graphics.Bitmap
-import android.graphics.Color
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.test.platform.app.InstrumentationRegistry
 import com.chuahws.mayalanguageapp.domain.model.GlyphScanCandidate
 import com.chuahws.mayalanguageapp.domain.model.GlyphScanRecords
 import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
-import com.chuahws.mayalanguageapp.integration.glyph.GlyphCrop
-import com.chuahws.mayalanguageapp.integration.glyph.GlyphScanPreviewCodec
+import com.chuahws.mayalanguageapp.presentation.history.weeklyScanActivity
 import com.chuahws.mayalanguageapp.presentation.theme.MayaTranslateTheme
+import java.io.File
 import java.util.Calendar
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -19,76 +19,53 @@ import org.junit.Test
 class GlyphActivityScreenTest {
     @get:Rule val compose = createComposeRule()
 
-    @Test fun filtersOpensDetailsAndConfirmsActivityDeletion() {
-        val jpeg = Bitmap.createBitmap(14, 14, Bitmap.Config.ARGB_8888).let { image ->
-            try {
-                image.eraseColor(Color.WHITE)
-                GlyphScanPreviewCodec.encode(image, GlyphCrop())
-            } finally {
-                image.recycle()
-            }
-        }
-        val now = Calendar.getInstance()
+    @Test fun showsTheWeeklyChartAndReloadsTheForumCountAfterAnError() {
+        val today = Calendar.getInstance()
         val found = TranslationRecord(translationId = "found", userId = "reader", glyphScanRecord = true,
-            glyphImageBase64 = jpeg, createdAtMillis = now.timeInMillis,
+            createdAtMillis = today.timeInMillis,
             glyphCandidates = listOf(GlyphScanCandidate(122, "K’AK’", "fire", .98, referenceGraph = "122bv")))
-        val missed = found.copy(translationId = "missed", glyphCandidates = emptyList(),
-            createdAtMillis = now.apply { add(Calendar.DAY_OF_YEAR, -1) }.timeInMillis)
-        val history = mutableStateOf(listOf(found, missed, found.copy(translationId = "legacy", glyphScanRecord = false)))
-        val saved = listOf(GlyphScanRecords.makeFavorite(found, found.createdAtMillis))
-        var deleted: String? = null
-        var cleared = false
-        var openedScanner = false
+        val yesterday = (today.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
+        val missed = found.copy(translationId = "missed", glyphCandidates = emptyList(), createdAtMillis = yesterday.timeInMillis)
+        val history = listOf(found, missed)
+        val days = weeklyScanActivity(history, today.timeInMillis)
+        var attempts = 0
+        var openedHistory = false
+        var openedForum = false
+        val loadCount: suspend () -> Long = {
+            if (++attempts == 1) error("First request failed")
+            12L
+        }
 
         compose.setContent {
             MayaTranslateTheme {
-                AnalyticsScreen(history.value, saved,
-                    onDelete = { scan -> deleted = scan.translationId; history.value = history.value - scan },
-                    onClearActivity = { cleared = true; history.value = history.value.filterNot { it.glyphScanRecord } },
-                    onToggleFavourite = {}, onOpenScan = { openedScanner = true }, onOpenFavourites = {},
-                    onOpenReports = {}, onOpenReference = { _, _ -> })
+                AnalyticsScreen(history, listOf(GlyphScanRecords.makeFavorite(found, found.createdAtMillis)),
+                    onOpenScan = {}, onOpenHistory = { openedHistory = true }, onOpenReports = {},
+                    onOpenForum = { openedForum = true }, loadForumPostCount = loadCount)
             }
         }
 
-        fun scrollTo(label: String) {
-            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(label))
+        fun scrollTo(text: String) = compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(text))
+        scrollTo("Scan activity")
+        compose.onNodeWithText("Last 7 days").assertExists()
+        compose.onNodeWithText("Recent activity").assertDoesNotExist()
+        val yesterdayColumn = compose.onNodeWithContentDescription(days[5].date)
+        yesterdayColumn.performClick().assertIsSelected()
+        compose.onNodeWithText("${days[5].date} · 0 with a reference, 1 without").assertExists()
+
+        scrollTo("View scan history")
+        compose.onNodeWithText("View scan history").performClick()
+        assertEquals(true, openedHistory)
+        scrollTo("Forum posts")
+        compose.onNodeWithText("Couldn’t load your post count.").assertExists()
+        compose.onNodeWithText("Retry").performClick()
+        compose.onNodeWithText("12").assertExists()
+        compose.onNodeWithText("Open forum").performClick()
+        assertEquals(true, openedForum)
+
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val folder = requireNotNull(context.getExternalFilesDir("screenshots")).apply { mkdirs() }
+        File(folder, "activity-weekly-and-forum.png").outputStream().use {
+            compose.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
-        scrollTo("Total scans")
-        compose.onNodeWithText("Total scans").assertExists()
-        compose.onNodeWithText("Text translation").assertDoesNotExist()
-        scrollTo("Favourited")
-        compose.onNodeWithText("Favourited").performClick().assertIsSelected()
-        scrollTo("K’AK’")
-        compose.onNodeWithText("K’AK’").performClick()
-        compose.onNodeWithText("Scan activity").assertExists()
-        compose.onNodeWithText("Your scan image").performScrollTo().assertExists()
-        compose.onNodeWithText("Catalogue reference").assertExists()
-        compose.onNodeWithText("Delete from history").performScrollTo().performClick()
-        compose.onNodeWithText("Keep scan").performClick()
-        assertEquals(null, deleted)
-        compose.onNodeWithText("Delete from history").performScrollTo().performClick()
-        compose.onNodeWithText("Delete scan").performClick()
-        assertEquals("found", deleted)
-
-        scrollTo("No favourited scans here")
-        compose.onNodeWithText("No favourited scans here").assertExists()
-        scrollTo("No Results Found")
-        compose.onAllNodesWithText("No Results Found").filter(isSelectable()).onFirst().performClick().assertIsSelected()
-        scrollTo("Unidentified glyph")
-        compose.onNodeWithText("Unidentified glyph").performClick()
-        compose.onNodeWithText("No suitable reference was found for this scan.").performScrollTo().assertExists()
-        compose.onNodeWithText("Catalogue reference").assertDoesNotExist()
-        compose.onNodeWithContentDescription("Close scan details").performClick()
-
-        scrollTo("Clear activity")
-        compose.onNodeWithText("Clear activity").performClick()
-        compose.onNodeWithText("Clear all scans").performClick()
-        assertEquals(true, cleared)
-        assertEquals(1, saved.size)
-        scrollTo("All Activities")
-        compose.onNodeWithText("All Activities").performClick()
-        scrollTo("Scan a glyph")
-        compose.onNodeWithText("Scan a glyph").performClick()
-        assertEquals(true, openedScanner)
     }
 }
