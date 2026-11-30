@@ -137,7 +137,7 @@ internal class GlyphRecognitionViewModel(
         mutable.value = mutable.value.copy(
             model = model, result = null, resultV2 = null, resultV3 = null,
             resultV4 = null, resultV25 = null, multiple = emptyList(), individualComponents = false,
-            multipleProgress = null, message = null,
+            resultRevision = 0, multipleProgress = null, message = null,
         )
     }
 
@@ -170,7 +170,7 @@ internal class GlyphRecognitionViewModel(
         mutable.value = mutable.value.copy(
             crop = crop, result = null, resultV2 = null, resultV3 = null,
             resultV4 = null, resultV25 = null, multiple = emptyList(), individualComponents = false,
-            multipleProgress = null, message = null,
+            resultRevision = 0, multipleProgress = null, message = null,
         )
     }
 
@@ -308,6 +308,7 @@ internal class GlyphRecognitionViewModel(
         mutable.value = snapshot.copy(
             busy = true, activeMode = "multiple", referenceMatches = null, result = null, resultV2 = null, resultV3 = null,
             resultV4 = null, resultV25 = null, multiple = emptyList(), individualComponents = false,
+            resultRevision = 0, savedScan = null, saveError = null,
             assistedGrid = false, detectorNote = null, referenceComparisonImage = null, scanBoxes = emptyList(),
             multipleProgress = if (grid == null) "Finding glyph blocks…" else "Preparing grid…",
             message = null,
@@ -378,7 +379,7 @@ internal class GlyphRecognitionViewModel(
                 if (regions.isEmpty()) {
                     if (allowSingleFallback && tryIsolatedPicture(workingImage, request)) return@launch
                     mutable.value = mutable.value.copy(
-                        busy = false, multipleProgress = null,
+                        busy = false, multipleProgress = null, resultRevision = request,
                         message = if (allowSingleFallback) {
                             "No clear glyph region found. Try a closer photo with space around each complete glyph."
                         } else {

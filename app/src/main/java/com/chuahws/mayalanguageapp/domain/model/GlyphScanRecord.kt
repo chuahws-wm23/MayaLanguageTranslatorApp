@@ -15,6 +15,8 @@ data class GlyphScanCandidate(
     val scholarlyLevel: Int = 0,
     /** Detected panel region, if this was an experimental multi-glyph scan. */
     val regionIndex: Int = 0,
+    /** Exact catalogue drawing, when recorded by the scan. Older candidates may only have a sign ID. */
+    val referenceGraph: String = "",
 )
 
 /** A compact, user-triggered image-search event prepared for account History. */
@@ -24,6 +26,7 @@ data class GlyphScanCapture(
     val candidates: List<GlyphScanCandidate> = emptyList(),
     val scanKind: String = "WORD_SIGN",
     val regionCount: Int = 1,
+    val resultNote: String = "",
 ) {
     init {
         require(previewBase64.length <= 160_000)
@@ -67,6 +70,7 @@ object GlyphScanRecords {
             glyphCandidates = capture.candidates,
             glyphScanKind = capture.scanKind,
             glyphRegionCount = capture.regionCount,
+            glyphResultNote = capture.resultNote.take(600),
         )
     }
 
@@ -89,6 +93,8 @@ object GlyphScanRecords {
             glyphCandidates = history.glyphCandidates,
             glyphScanKind = history.glyphScanKind,
             glyphRegionCount = history.glyphRegionCount,
+            glyphScannedAtMillis = history.createdAtMillis,
+            glyphResultNote = history.glyphResultNote,
         )
     }
 

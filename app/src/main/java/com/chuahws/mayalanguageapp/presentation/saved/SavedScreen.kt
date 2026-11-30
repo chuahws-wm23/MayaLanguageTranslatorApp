@@ -1,59 +1,36 @@
 package com.chuahws.mayalanguageapp.presentation.saved
 
-import com.chuahws.mayalanguageapp.domain.service.GlyphDisplayPolicy
-
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.Surface
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.chuahws.mayalanguageapp.domain.model.SavedVocabularyItem
-import com.chuahws.mayalanguageapp.presentation.components.AppGradientBackground
-import com.chuahws.mayalanguageapp.presentation.components.SoftBadge
-import com.chuahws.mayalanguageapp.presentation.components.EmptyStatePanel
-import com.chuahws.mayalanguageapp.presentation.components.SpeakButton
-import com.chuahws.mayalanguageapp.presentation.components.ListPaginationControls
-import com.chuahws.mayalanguageapp.presentation.components.TranslationDetailsDialog
-import com.chuahws.mayalanguageapp.presentation.components.GlyphScanThumbnail
-import com.chuahws.mayalanguageapp.presentation.components.GlyphScanDetailsDialog
+import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
+import com.chuahws.mayalanguageapp.domain.service.GlyphDisplayPolicy
 import com.chuahws.mayalanguageapp.domain.service.ListPaging
+import com.chuahws.mayalanguageapp.presentation.components.AppGradientBackground
+import com.chuahws.mayalanguageapp.presentation.components.ClearSearchButton
+import com.chuahws.mayalanguageapp.presentation.components.EmptyStatePanel
+import com.chuahws.mayalanguageapp.presentation.components.GlyphScanDetailsDialog
+import com.chuahws.mayalanguageapp.presentation.components.ListPaginationControls
+import com.chuahws.mayalanguageapp.presentation.components.ScanLibraryCard
+import com.chuahws.mayalanguageapp.presentation.components.SpeakButton
+import com.chuahws.mayalanguageapp.presentation.components.TranslationDetailsDialog
+import com.chuahws.mayalanguageapp.presentation.components.scanDateLabel
 
 @Composable
 fun SavedScreen(
@@ -61,340 +38,143 @@ fun SavedScreen(
     onRemove: (SavedVocabularyItem) -> Unit,
     onTranslate: ((SavedVocabularyItem) -> Unit)? = null,
     onOpenScan: (() -> Unit)? = null,
-    onOpenReference: ((Int) -> Unit)? = null,
+    onOpenReference: ((Int, String?) -> Unit)? = null,
     onOpenHistory: (() -> Unit)? = null,
+    updatingFavouriteIds: Set<String> = emptySet(),
 ) {
-    val displayItems = items.map { item ->
-        if (!item.glyphScanRecord) item else {
-            val visible = GlyphDisplayPolicy.visible(item.glyphCandidates)
-            val sameBest = visible.firstOrNull() != null && visible.firstOrNull() == item.glyphCandidates.firstOrNull()
-            item.copy(glyphCandidates = visible,
-                mayaText = if (sameBest) item.mayaText else visible.firstOrNull()?.reading ?: "No match found",
-                englishText = if (sameBest) item.englishText else visible.firstOrNull()?.englishGloss ?: "No reference suggestion was saved")
-        }
-    }
-    var query by rememberSaveable {
-        mutableStateOf("")
-    }
-    var category by rememberSaveable {
-        mutableStateOf("All")
-    }
-    var pendingRemoval by rememberSaveable {
-        mutableStateOf<String?>(null)
-    }
-    var selectedSavedId by rememberSaveable {
-        mutableStateOf<String?>(null)
-    }
-    var currentPage by rememberSaveable {
-        mutableIntStateOf(1)
-    }
+    var query by rememberSaveable { mutableStateOf("") }
+    var pendingRemoval by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var page by rememberSaveable(query) { mutableIntStateOf(1) }
     val listState = rememberLazyListState()
-
-    val selectedItem = displayItems.firstOrNull {
-        it.savedId == selectedSavedId
+    val focus = LocalFocusManager.current
+    val records = remember(items) {
+        items.filter(SavedVocabularyItem::glyphScanRecord).associate { it.savedId to it.asScan() }
     }
-
-    if (selectedItem != null && selectedItem.glyphScanRecord) {
-        GlyphScanDetailsDialog(
-            title = "Saved Maya glyph",
-            imageBase64 = selectedItem.glyphImageBase64,
-            candidates = selectedItem.glyphCandidates,
-            secondaryText = "Favourite glyph scan · proposed matches only",
-            scanKind = selectedItem.glyphScanKind,
-            onOpenReference = onOpenReference?.let { open -> { sign -> selectedSavedId = null; open(sign) } },
-            onDismiss = { selectedSavedId = null },
-            actionLabel = "Remove favourite",
-            onAction = {
-                selectedSavedId = null
-                pendingRemoval = selectedItem.savedId
-            },
-        )
-    } else if (selectedItem != null) {
-        TranslationDetailsDialog(
-            title = "Saved word",
-            sourceLabel = "Yucatec Maya",
-            sourceText = selectedItem.mayaText,
-            translationLabel = "English",
-            translationText = selectedItem.englishText,
-            metadata = selectedItem.partOfSpeech
-                ?.replaceFirstChar { it.uppercase() }
-                ?.takeIf(String::isNotBlank)
-                ?: "Saved vocabulary",
-            pronunciation = selectedItem.pronunciation,
-            spokenMayaText = selectedItem.mayaText,
-            onDismiss = { selectedSavedId = null },
-            onTranslate = onTranslate?.let { translate ->
-                { selectedSavedId = null; translate(selectedItem) }
-            },
-            onDelete = {
-                selectedSavedId = null
-                pendingRemoval = selectedItem.savedId
-            },
-        )
+    val filtered = remember(items, records, query) {
+        val term = query.trim()
+        items.filter { item ->
+            if (term.isEmpty()) true
+            else if (item.glyphScanRecord) {
+                val candidates = records[item.savedId]?.glyphCandidates.orEmpty()
+                candidates.any {
+                    it.reading.contains(term, ignoreCase = true) || it.englishGloss.contains(term, ignoreCase = true) ||
+                        it.twkmSign.toString().contains(term)
+                } || (candidates.isEmpty() && "No results found Unidentified glyph".contains(term, ignoreCase = true))
+            } else item.mayaText.contains(term, ignoreCase = true) || item.englishText.contains(term, ignoreCase = true)
+        }.sortedWith(compareByDescending<SavedVocabularyItem> { it.glyphScanRecord }.thenByDescending { it.savedAtMillis })
     }
-
-    val filtered = displayItems.filter { item ->
-        val matchesQuery =
-            query.isBlank() ||
-                item.mayaText.contains(query, ignoreCase = true) ||
-                item.englishText.contains(query, ignoreCase = true) ||
-                (item.glyphScanRecord && item.glyphCandidates.any { match ->
-                    match.reading.contains(query, ignoreCase = true) ||
-                        match.englishGloss.contains(query, ignoreCase = true)
-                })
-
-        val pos = item.partOfSpeech.orEmpty()
-        val matchesCategory = when (category) {
-            "Glyph scans" -> item.glyphScanRecord
-            "Words" -> !item.glyphScanRecord
-            "Nouns" -> !item.glyphScanRecord && pos.equals("noun", ignoreCase = true)
-            "Verbs" -> !item.glyphScanRecord && pos.equals("verb", ignoreCase = true)
-            "Adjectives" -> !item.glyphScanRecord && pos.equals("adjective", ignoreCase = true)
-            else -> true
-        }
-
-        matchesQuery && matchesCategory
-    }
-
-    val displayPage = ListPaging.safePage(currentPage, filtered.size)
-    val visibleItems = ListPaging.pageItems(filtered, displayPage)
-
-    // Keep navigation valid when a saved word is removed.
-    LaunchedEffect(filtered.size) {
-        currentPage = ListPaging.safePage(currentPage, filtered.size)
-    }
-    LaunchedEffect(displayPage, query, category) {
+    val currentPage = ListPaging.safePage(page, filtered.size)
+    LaunchedEffect(query, currentPage) {
+        page = currentPage
         listState.scrollToItem(0)
     }
+    val visibleItems = ListPaging.pageItems(filtered, currentPage)
 
-    val itemToRemove = displayItems.firstOrNull {
-        it.savedId == pendingRemoval
+    items.firstOrNull { pendingRemoval == null && it.savedId == selectedId }?.let { item ->
+        val scan = records[item.savedId]
+        if (scan != null) {
+            GlyphScanDetailsDialog(
+                title = "Saved Maya glyph", scan = scan, dateLabel = item.dateLabel(),
+                saved = true, favouriteEnabled = item.savedId !in updatingFavouriteIds,
+                onDismiss = { selectedId = null }, onFavourite = { pendingRemoval = item.savedId },
+                onOpenReference = onOpenReference?.let { open -> { sign, graph -> selectedId = null; open(sign, graph) } },
+            )
+        } else {
+            TranslationDetailsDialog(
+                title = "Saved word", sourceLabel = "Yucatec Maya", sourceText = item.mayaText,
+                translationLabel = "English", translationText = item.englishText,
+                metadata = item.partOfSpeech ?: "Saved vocabulary", pronunciation = item.pronunciation,
+                spokenMayaText = item.mayaText, onDismiss = { selectedId = null },
+                onTranslate = onTranslate?.let { translate -> { selectedId = null; translate(item) } },
+                onDelete = { pendingRemoval = item.savedId },
+            )
+        }
     }
-
-    if (itemToRemove != null) {
+    items.firstOrNull { it.savedId == pendingRemoval }?.let { item ->
         AlertDialog(
-            onDismissRequest = {
-                pendingRemoval = null
-            },
-            title = {
-                Text(if (itemToRemove.glyphScanRecord) "Remove favourite glyph?" else "Remove saved word?")
-            },
-            text = {
-                Text(
-                    if (itemToRemove.glyphScanRecord)
-                        "Remove this glyph scan from favourites? Its History record will remain."
-                    else "“${itemToRemove.mayaText}” will be removed from your saved vocabulary."
-                )
-            },
+            onDismissRequest = { pendingRemoval = null },
+            title = { Text(if (item.glyphScanRecord) "Remove favourite glyph?" else "Remove saved word?") },
+            text = { Text(if (item.glyphScanRecord)
+                "This removes your saved copy from Favourites. Any original scan in History stays available."
+                else "Remove “${item.mayaText}” from your saved vocabulary?") },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        onRemove(itemToRemove)
-                        pendingRemoval = null
-                    },
-                ) {
-                    Text("Remove")
-                }
+                TextButton(onClick = {
+                    onRemove(item)
+                    if (selectedId == item.savedId) selectedId = null
+                    pendingRemoval = null
+                }) { Text("Remove") }
             },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        pendingRemoval = null
-                    },
-                ) {
-                    Text("Cancel")
-                }
-            },
+            dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text("Cancel") } },
         )
     }
 
     AppGradientBackground {
-        Column(
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = {
-                    query = it
-                    currentPage = 1
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        start = 18.dp,
-                        top = 18.dp,
-                        end = 18.dp,
-                    ),
-                label = {
-                    Text("Search favourites")
-                },
-                singleLine = true,
-                leadingIcon = {
-                    Icon(
-                        Icons.Rounded.Search,
-                        contentDescription = null,
-                    )
-                },
-                trailingIcon = if (query.isNotBlank()) {
-                    {
-                        IconButton(
-                            onClick = {
-                                query = ""
-                                currentPage = 1
-                            },
-                        ) {
-                            Icon(
-                                Icons.Rounded.Close,
-                                contentDescription = "Clear search",
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 18.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Column(Modifier.fillMaxSize()) {
+            if (items.isNotEmpty() || query.isNotBlank()) {
+                OutlinedTextField(query, { query = it },
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), singleLine = true,
+                    label = { Text("Search favourites") }, leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                    trailingIcon = { ClearSearchButton(query) { query = "" } }, shape = MaterialTheme.shapes.large,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
+                ListPaginationControls(filtered.size, currentPage, { page = it }, Modifier.padding(horizontal = 16.dp))
+            }
+            LazyColumn(
+                state = listState, modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                listOf(
-                    "All", "Glyph scans", "Words",
-                    "Nouns", "Verbs", "Adjectives",
-                ).forEach { item ->
-                    FilterChip(
-                        selected = category == item,
-                        onClick = {
-                            category = item
-                            currentPage = 1
-                        },
-                        label = {
-                            Text(item)
-                        },
-                    )
-                }
-            }
-
-            if (filtered.size > ListPaging.PAGE_SIZE) {
-                ListPaginationControls(
-                    totalItems = filtered.size,
-                    currentPage = displayPage,
-                    onPageSelected = { selected ->
-                        currentPage = ListPaging.safePage(
-                            selected, filtered.size,
-                        )
-                    },
-                    modifier = Modifier.padding(
-                        horizontal = 18.dp,
-                        vertical = 4.dp,
-                    ),
-                )
-            }
-
-            if (filtered.isEmpty()) {
-                Box(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 12.dp)) {
+                if (filtered.isEmpty()) item {
                     if (items.isEmpty()) {
-                        val browse = onOpenHistory ?: onOpenScan
-                        EmptyStatePanel(Icons.Rounded.BookmarkBorder, "No favourites yet",
-                            "Favourite a glyph from a scan result or from History.",
+                        EmptyStatePanel(Icons.Rounded.StarBorder, "No favourites yet",
+                            "Tap the star on a scan in History to save a copy here.",
                             actionLabel = if (onOpenHistory != null) "Open history" else "Scan a glyph",
-                            onAction = browse)
+                            onAction = onOpenHistory ?: onOpenScan)
                     } else {
                         EmptyStatePanel(Icons.Rounded.Search, "No matching favourites",
-                            "Try a different search or show all your saved items.",
-                            actionLabel = "Reset filters",
-                            onAction = { query = ""; category = "All"; currentPage = 1 })
+                            "Try a different Maya reading, English meaning or TWKM sign number.",
+                            actionLabel = "Clear search", onAction = { query = "" })
                     }
                 }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(
-                        start = 18.dp,
-                        end = 18.dp,
-                        bottom = 112.dp,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(
-                        items = visibleItems,
-                        key = {
-                            it.savedId
-                        },
-                    ) { item ->
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = {
-                                selectedSavedId =
-                                    item.savedId
-                            },
-                            shape = MaterialTheme.shapes.large,
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                            ),
-                            elevation = CardDefaults.cardElevation(
-                                defaultElevation = 0.dp,
-                            ),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                if (item.glyphScanRecord) {
-                                    Surface(shape = MaterialTheme.shapes.medium) {
-                                        GlyphScanThumbnail(item.glyphImageBase64, side = 96.dp)
-                                    }
-                                    Spacer(Modifier.width(12.dp))
-                                }
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                                ) {
-                                    Text(
-                                        text = if (item.glyphScanRecord)
-                                            "Glyph · ${item.mayaText}"
-                                        else item.mayaText,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                    Text(
-                                        text = if (item.glyphScanRecord)
-                                            "Possible: ${item.englishText} (unverified)"
-                                        else item.englishText,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                    item.partOfSpeech
-                                        ?.takeIf { it.isNotBlank() }
-                                        ?.let {
-                                            SoftBadge(
-                                                text = it.replaceFirstChar { c ->
-                                                    c.uppercase()
-                                                }
-                                            )
-                                        }
-                                }
-
-                                if (!item.glyphScanRecord) {
-                                    SpeakButton(
-                                        text = item.mayaText,
-                                        languageTag = "yua",
-                                    )
-                                }
-
-                                if (!item.glyphScanRecord) {
-                                    IconButton(onClick = { pendingRemoval = item.savedId }) {
-                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove saved word")
-                                    }
-                                }
+                items(visibleItems.filter(SavedVocabularyItem::glyphScanRecord), key = SavedVocabularyItem::savedId) { item ->
+                    val scan = records.getValue(item.savedId)
+                    ScanLibraryCard(scan, item.dateLabel(), saved = true, favouriteEnabled = item.savedId !in updatingFavouriteIds,
+                        onFavourite = { pendingRemoval = item.savedId }, onOpen = { selectedId = item.savedId },
+                        modifier = Modifier.animateItem())
+                }
+                val vocabulary = visibleItems.filterNot(SavedVocabularyItem::glyphScanRecord)
+                if (vocabulary.isNotEmpty()) item {
+                    Text("Saved vocabulary", style = MaterialTheme.typography.titleMedium)
+                }
+                items(vocabulary, key = SavedVocabularyItem::savedId) { item ->
+                    OutlinedCard(onClick = { selectedId = item.savedId }, modifier = Modifier.fillMaxWidth().animateItem()) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(item.mayaText, style = MaterialTheme.typography.titleMedium)
+                                Text(item.englishText, style = MaterialTheme.typography.bodyMedium)
+                            }
+                            SpeakButton(item.mayaText, languageTag = "yua")
+                            IconButton(onClick = { pendingRemoval = item.savedId }, enabled = item.savedId !in updatingFavouriteIds) {
+                                Icon(Icons.Rounded.DeleteOutline, "Remove saved word")
                             }
                         }
                     }
-
-
                 }
             }
         }
     }
 }
+
+private fun SavedVocabularyItem.dateLabel(): String = when {
+    glyphScannedAtMillis > 0 -> scanDateLabel(glyphScannedAtMillis)
+    savedAtMillis > 0 -> "Saved ${scanDateLabel(savedAtMillis)}"
+    else -> "Date unavailable"
+}
+
+private fun SavedVocabularyItem.asScan() = TranslationRecord(
+    translationId = savedId, userId = userId, createdAtMillis = glyphScannedAtMillis,
+    glyphScanRecord = true, glyphImageBase64 = glyphImageBase64,
+    glyphCandidates = GlyphDisplayPolicy.visible(glyphCandidates), glyphScanKind = glyphScanKind,
+    glyphRegionCount = glyphRegionCount, glyphResultNote = glyphResultNote,
+)

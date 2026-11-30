@@ -57,6 +57,10 @@ class InMemoryUserDataRepository : UserDataRepository {
         saved[item.savedId] = item
     }
 
+    override suspend fun clearGlyphHistory(userId: String) {
+        history.removeAll { it.userId == userId && it.glyphScanRecord }
+    }
+
     override suspend fun removeSavedVocabulary(
         savedId: String,
     ) {

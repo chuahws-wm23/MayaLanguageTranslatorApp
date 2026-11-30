@@ -110,8 +110,8 @@ internal fun GlyphPhotoScreen(
             onError={ message -> showCamera=false;permissionMessage=message })
         return
     }
-    val completed=!state.busy && state.bitmap!=null &&
-        ((mode=="single" && state.referenceMatches!=null) || (mode=="multiple" && state.multiple.isNotEmpty()))
+    val completed=!state.busy && state.bitmap!=null && state.resultRevision > 0 &&
+        ((mode=="single" && state.referenceMatches!=null) || mode=="multiple")
     LaunchedEffect(completed,state.resultRevision) {
         if(!completed || glyphModel.recordedResultRevision==state.resultRevision)return@LaunchedEffect
         val image=state.bitmap ?: return@LaunchedEffect
@@ -125,9 +125,11 @@ internal fun GlyphPhotoScreen(
                     candidates=candidates.take(10).map { (match,number) -> GlyphScanCandidate(
                         twkmSign=match.reference.twkmSign,reading=match.reference.reading,
                         englishGloss=match.reference.english,visualOverlap=match.visualOverlap.toDouble(),
-                        scholarlyLevel=match.reference.scholarlyLevel,regionIndex=number) },
+                        scholarlyLevel=match.reference.scholarlyLevel,regionIndex=number,
+                        referenceGraph=match.reference.graph) },
                     scanKind=if(mode=="multiple")"BLOCKS" else "WORD_SIGN",
-                    regionCount=if(mode=="multiple")state.multiple.size else 1)
+                    regionCount=state.multiple.size.coerceAtLeast(1),
+                    resultNote=if(candidates.isEmpty()) state.message ?: state.referenceHints.joinToString(" ") else "")
             }
             if(request==glyphModel.state.value.resultRevision && !glyphModel.state.value.busy) {
                 glyphModel.recordedResultRevision=request

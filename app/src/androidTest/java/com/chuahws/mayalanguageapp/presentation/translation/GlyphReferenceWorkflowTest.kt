@@ -29,6 +29,7 @@ import com.chuahws.mayalanguageapp.presentation.history.HistoryScreen
 import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
 import com.chuahws.mayalanguageapp.domain.model.GlyphScanCandidate
 import com.chuahws.mayalanguageapp.domain.model.GlyphScanCapture
+import com.chuahws.mayalanguageapp.domain.model.GlyphScanRecords
 import com.chuahws.mayalanguageapp.integration.glyph.*
 import com.chuahws.mayalanguageapp.presentation.theme.MayaTranslateTheme
 import org.junit.Assert.*
@@ -170,20 +171,20 @@ class GlyphReferenceWorkflowTest {
                 onRemove = { removals++; saved.value = emptyList() }, onTranslate = {})
         } }
         compose.onNodeWithText("Search favourites").performTextInput("missing")
-        compose.onAllNodesWithText("Possible: Validation favourite (unverified)").assertCountEquals(0)
+        compose.onAllNodesWithText("lord").assertCountEquals(0)
         compose.onNodeWithContentDescription("Clear search").performClick()
-        compose.onNodeWithText("Possible: Validation favourite (unverified)").performClick()
+        compose.onNodeWithText("lord").performClick()
         compose.onNodeWithText("Saved Maya glyph").assertIsDisplayed()
-        compose.onNodeWithText("Remove favourite").performClick()
+        compose.onNode(hasContentDescription("Remove from favourites") and hasAnyAncestor(isDialog())).performClick()
         compose.onNodeWithText("Remove favourite glyph?").assertIsDisplayed()
         compose.onNodeWithText("Cancel").performClick()
         assertEquals(0, removals)
-        compose.onNodeWithText("Possible: Validation favourite (unverified)").performClick()
-        compose.onNodeWithText("Remove favourite").performClick()
+        compose.onNodeWithText("Saved Maya glyph").assertIsDisplayed()
+        compose.onNode(hasContentDescription("Remove from favourites") and hasAnyAncestor(isDialog())).performClick()
         compose.onNodeWithText("Remove", substring = false).performClick()
         compose.waitForIdle()
         assertEquals(1, removals)
-        compose.onAllNodesWithText("Possible: Validation favourite (unverified)").assertCountEquals(0)
+        compose.onAllNodesWithText("lord").assertCountEquals(0)
     }
 
     @Test fun uploadedReferenceRetrievesItsActualArtworkAndFiveDistinctAlternatives() {
@@ -489,6 +490,12 @@ class GlyphReferenceWorkflowTest {
         compose.onNodeWithText("Search scans").performImeAction()
         compose.onNodeWithText(reference.english).performClick()
         compose.onNodeWithText("Scan details").assertExists()
+        compose.onNodeWithText("Your scan image").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Catalogue reference").assertIsDisplayed()
+        compose.waitUntil(20_000) {
+            compose.onAllNodesWithContentDescription("Catalogue drawing for ${reference.reading}")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText("Export PDF").performScrollTo().performClick()
         compose.onNodeWithText("Scan report preview").assertExists()
         compose.onNodeWithText("Save PDF").assertIsEnabled()
@@ -517,6 +524,59 @@ class GlyphReferenceWorkflowTest {
         compose.runOnIdle { records.value=records.value.takeLast(10) }
         compose.onNodeWithText("1–10 of 10 entries").assertExists()
         compose.onAllNodesWithContentDescription("Next page").assertCountEquals(0)
+    }
+
+    @Test fun historyFiltersSortsAndConfirmsDeletion() {
+        val found = TranslationRecord(translationId = "found", userId = "reader", createdAtMillis = 2,
+            glyphScanRecord = true, glyphCandidates = listOf(GlyphScanCandidate(
+                reading = "K’AK’", englishGloss = "fire", visualOverlap = .98)))
+        val missed = TranslationRecord(translationId = "missed", userId = "reader", createdAtMillis = 1,
+            glyphScanRecord = true, glyphResultNote = "No clear glyph region found.")
+        val records = mutableStateOf(listOf(found, missed))
+        val starred = mutableStateOf(emptySet<String>())
+        compose.setContent {
+            MayaTranslateTheme {
+                HistoryScreen(records.value,
+                    onDelete = { removed -> records.value = records.value - removed },
+                    savedGlyphIds = starred.value,
+                    onToggleGlyphFavorite = { item -> starred.value = setOf(GlyphScanRecords.favoriteId(item.userId, item.translationId)) },
+                    onClearHistory = { records.value = emptyList() })
+            }
+        }
+
+        compose.onNodeWithText("Results Found").performClick()
+        compose.onNodeWithText("fire").assertIsDisplayed()
+        compose.onNodeWithText("Unidentified glyph").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Add to favourites").performClick()
+        compose.onNodeWithContentDescription("Remove from favourites").assertIsDisplayed()
+
+        compose.onNodeWithText("No Results Found").performClick()
+        compose.onNodeWithText("fire").assertDoesNotExist()
+        compose.onNodeWithText("Unidentified glyph").performClick()
+        compose.onNodeWithText("No clear glyph region found.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Catalogue reference").assertDoesNotExist()
+        compose.onNodeWithContentDescription("Close scan details").performClick()
+
+        compose.onNodeWithText("All Results").performClick()
+        compose.onNodeWithText("Newest first").performClick()
+        compose.onNodeWithText("Oldest first").performClick()
+        assertTrue(compose.onNodeWithText("Unidentified glyph").getUnclippedBoundsInRoot().top <
+            compose.onNodeWithText("fire").getUnclippedBoundsInRoot().top)
+
+        compose.onNodeWithText("Unidentified glyph").performClick()
+        compose.onNodeWithText("Delete from history").performScrollTo().performClick()
+        compose.onNodeWithText("Keep scan").performClick()
+        compose.onNodeWithText("Delete from history").performScrollTo().performClick()
+        compose.onNodeWithText("Delete", substring = false).performClick()
+        compose.onNodeWithText("Unidentified glyph").assertDoesNotExist()
+
+        compose.onNodeWithText("Clear history").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("fire").assertIsDisplayed()
+        compose.onNodeWithText("Clear history").performClick()
+        compose.onNodeWithText("Clear scan history?").assertIsDisplayed()
+        compose.onAllNodesWithText("Clear history").onLast().performClick()
+        compose.onNodeWithText("No scans yet").assertExists()
     }
 
     @Test fun profileRefreshKeepsEditingRecoveryAndAccountActionsWorking() {

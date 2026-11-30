@@ -73,6 +73,60 @@ class AppDataValidationTest {
         model.clearUser()
     }
 
+    @Test fun starredScanSurvivesClearAndReloadWhileUnstarringLeavesHistory() = runTest {
+        val records = InMemoryUserDataRepository()
+        var blockRefresh = false
+        val release = CompletableDeferred<Unit>()
+        val data = object : UserDataRepository by records {
+            override suspend fun getSavedVocabulary(userId: String): List<SavedVocabularyItem> {
+                val snapshot = records.getSavedVocabulary(userId)
+                if (blockRefresh) release.await()
+                return snapshot
+            }
+        }
+        val scan = GlyphScanRecords.makeHistory("a", "scan", 123, GlyphScanCapture("saved-photo",
+            listOf(GlyphScanCandidate(twkmSign = 122, reading = "K’AK’", englishGloss = "fire",
+                visualOverlap = .98, referenceGraph = "122bv")), resultNote = "Original result"))
+        val legacy = TranslationRecord(translationId = "text", userId = "a")
+        val other = scan.copy(translationId = "other", userId = "b")
+        listOf(scan, legacy, other).forEach { records.recordTranslation(it) }
+
+        val model = vm(data)
+        model.loadForUser("a")
+        advanceUntilIdle()
+        blockRefresh = true
+        model.refresh()
+        runCurrent()
+        model.toggleGlyphFavorite(scan.copy(glyphCandidates = emptyList()))
+        runCurrent()
+        assertEquals("122bv", model.uiState.value.savedVocabulary.single().glyphCandidates.single().referenceGraph)
+        blockRefresh = false
+        release.complete(Unit)
+        advanceUntilIdle()
+        val saved = model.uiState.value.savedVocabulary.single()
+        assertEquals(scan.createdAtMillis, saved.glyphScannedAtMillis)
+        assertEquals(scan.glyphImageBase64, saved.glyphImageBase64)
+        assertEquals(scan.glyphResultNote, saved.glyphResultNote)
+
+        model.removeSaved(saved)
+        advanceUntilIdle()
+        assertTrue(model.uiState.value.savedVocabulary.isEmpty())
+        assertTrue(model.uiState.value.history.contains(scan))
+        model.toggleGlyphFavorite(scan)
+        advanceUntilIdle()
+        model.clearGlyphHistory()
+        advanceUntilIdle()
+        assertEquals(listOf(other), records.getHistory("b"))
+        model.clearUser()
+
+        val reopened = vm(data)
+        reopened.loadForUser("a")
+        advanceUntilIdle()
+        assertEquals(listOf(legacy), reopened.uiState.value.history)
+        assertEquals(scan.translationId, reopened.uiState.value.savedVocabulary.single().glyphSourceScanId)
+        reopened.clearUser()
+    }
+
     @Test fun profileRejectsBlankNameAndTrimsValidName() = runTest {
         val profiles = InMemoryUserProfileRepository()
         profiles.createProfile(UserProfile(userId = "a", displayName = "Alice"))

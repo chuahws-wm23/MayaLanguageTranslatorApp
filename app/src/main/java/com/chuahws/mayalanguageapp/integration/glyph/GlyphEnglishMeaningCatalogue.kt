@@ -91,6 +91,10 @@ internal class GlyphEnglishMeaningCatalogue private constructor(
     val distinctSigns: List<GlyphEnglishReference> =
         references.distinctBy { it.twkmSign }.sortedBy { it.english }
 
+    fun referenceFor(sign: Int, graph: String): GlyphEnglishReference? =
+        references.firstOrNull { it.twkmSign == sign && it.graph == graph }
+            ?: distinctSigns.firstOrNull { it.twkmSign == sign }
+
     fun imageFor(reference: GlyphEnglishReference): Bitmap {
         val start = reference.offset*REF_BYTES
         require(start>=0 && start+REF_BYTES<=bits.size)

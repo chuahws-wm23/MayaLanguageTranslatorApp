@@ -16,4 +16,6 @@ data class SavedVocabularyItem(
     val glyphCandidates: List<GlyphScanCandidate> = emptyList(),
     val glyphScanKind: String = "",
     val glyphRegionCount: Int = 1,
+    val glyphScannedAtMillis: Long = 0L,
+    val glyphResultNote: String = "",
 )

@@ -21,6 +21,8 @@ interface UserDataRepository {
         userId: String,
     )
 
+    suspend fun clearGlyphHistory(userId: String)
+
     suspend fun saveVocabulary(item: SavedVocabularyItem)
     suspend fun removeSavedVocabulary(savedId: String)
     suspend fun getSavedVocabulary(

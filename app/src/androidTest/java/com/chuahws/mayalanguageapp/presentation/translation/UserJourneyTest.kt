@@ -119,11 +119,11 @@ class UserJourneyTest {
             compose.waitUntil(10_000) { app.uiState.value.savedVocabulary.size==1 }
             compose.waitUntil(15_000) { app.uiState.value.message==null }
             button("View favourites").performScrollTo().performClick()
-            compose.onNodeWithText("Glyph · ${reference.reading}").assertExists().performClick()
+            compose.onNodeWithText(reference.reading).assertExists().performClick()
             button("Open in dictionary").performScrollTo().performClick()
             compose.waitUntil(20_000) { compose.onAllNodesWithText("Back to favourites").fetchSemanticsNodes().isNotEmpty() }
             button("Back to favourites").performClick()
-            compose.onNodeWithText("Glyph · ${reference.reading}").assertExists()
+            compose.onNodeWithText(reference.reading).assertExists()
             goTo("History")
             compose.onNodeWithText(reference.english).assertExists()
             shot("history")

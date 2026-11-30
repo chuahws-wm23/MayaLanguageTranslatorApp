@@ -121,7 +121,7 @@ internal fun EnglishMeaningExploreCard(
                                             if(isolated!==original)isolated.recycle()
                                         }
                                         val packed=runCatching {
-                                            GlyphScanPreviewCodec.encode(original,chosen)
+                                            GlyphScanPreviewCodec.encode(original, GlyphCrop())
                                         }.getOrDefault("")
                                         Triple(comparison.first, packed, comparison.second)
                                     }
@@ -139,6 +139,7 @@ internal fun EnglishMeaningExploreCard(
                                                             englishGloss=it.reference.english,
                                                             visualOverlap=it.visualOverlap.toDouble(),
                                                             scholarlyLevel=it.reference.scholarlyLevel,
+                                                            referenceGraph=it.reference.graph,
                                                         )
                                                     },
                                                 )

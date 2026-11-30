@@ -12,6 +12,9 @@ data class AppUiState(
     val history: List<TranslationRecord> = emptyList(),
     val savedVocabulary: List<SavedVocabularyItem> = emptyList(),
     val analytics: UsageAnalytics = UsageAnalytics(),
+    val updatingFavouriteIds: Set<String> = emptySet(),
+    val deletingHistoryIds: Set<String> = emptySet(),
+    val clearingGlyphHistory: Boolean = false,
 
     val dictionaryEntries: List<DictionaryEntry> = emptyList(),
     val dictionaryLoading: Boolean = false,

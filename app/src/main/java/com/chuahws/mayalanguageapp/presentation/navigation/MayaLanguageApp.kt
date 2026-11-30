@@ -636,8 +636,9 @@ private fun MainShell(
                                     appDataViewModel
                                         ::removeSaved,
                                 onOpenScan = { openRelated(AppPage.IMAGE_TRANSLATION) },
-                                onOpenReference = { openReference(it) },
+                                onOpenReference = ::openReference,
                                 onOpenHistory = { openRelated(AppPage.HISTORY) },
+                                updatingFavouriteIds = state.updatingFavouriteIds,
                             )
 
                         AppPage.HISTORY ->
@@ -651,9 +652,13 @@ private fun MainShell(
                                 onToggleGlyphFavorite = appDataViewModel::toggleGlyphFavorite,
                                 onOpenReports = { openRelated(AppPage.REPORTS) },
                                 onOpenScan = { openRelated(AppPage.IMAGE_TRANSLATION) },
-                                onOpenReference = { openReference(it) },
+                                onOpenReference = ::openReference,
                                 requestedScanId = historyScanId,
                                 onRequestedScanOpened = { historyScanId = null },
+                                onClearHistory = appDataViewModel::clearGlyphHistory,
+                                clearing = state.clearingGlyphHistory,
+                                deletingIds = state.deletingHistoryIds,
+                                updatingFavouriteIds = state.updatingFavouriteIds,
                             )
 
                         AppPage.REPORTS -> ReportsScreen(

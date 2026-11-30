@@ -14,6 +14,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import android.util.Log
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import kotlinx.coroutines.tasks.await
 
 class FirebaseUserDataRepository(
@@ -113,6 +114,18 @@ class FirebaseUserDataRepository(
         }
 
         ref.delete().await()
+    }
+
+    override suspend fun clearGlyphHistory(userId: String) {
+        val scans = firestore.collection("translations")
+            .whereEqualTo("userId", userId)
+            .whereEqualTo("glyphScanRecord", true)
+            .get(Source.SERVER).await().documents
+        for (chunk in scans.chunked(450)) {
+            val batch = firestore.batch()
+            chunk.forEach { batch.delete(it.reference) }
+            batch.commit().await()
+        }
     }
 
     override suspend fun saveVocabulary(item: SavedVocabularyItem) {

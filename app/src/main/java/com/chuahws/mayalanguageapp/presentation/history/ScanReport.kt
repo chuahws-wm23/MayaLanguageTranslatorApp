@@ -195,7 +195,7 @@ private fun writeReport(
                     reserve(90f)
                     paragraph(label, 16f, true)
                     paragraph(candidate?.reportText() ?: "No match found in the saved results.")
-                    val reference = candidate?.let { item -> catalogue?.references?.firstOrNull { it.twkmSign == item.twkmSign } }
+                    val reference = candidate?.let { catalogue?.referenceFor(it.twkmSign, it.referenceGraph) }
                     if (reference != null && catalogue != null) {
                         reserve(115f)
                         paragraph("Catalogue example · ${reference.graph}")

@@ -11,6 +11,7 @@ import com.chuahws.mayalanguageapp.domain.repository.DictionaryRepository
 import com.chuahws.mayalanguageapp.domain.repository.UserDataRepository
 import com.chuahws.mayalanguageapp.domain.repository.UserProfileRepository
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -28,8 +29,7 @@ class AppDataViewModel(
 
     private var sessionVersion = 0L
     private val savingEntryIds = mutableSetOf<String>()
-    private val removingSavedIds = mutableSetOf<String>()
-    private val togglingGlyphIds = mutableSetOf<String>()
+    private var refreshQueued = false
 
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
@@ -51,28 +51,30 @@ class AppDataViewModel(
         sessionVersion++
         viewModelScope.coroutineContext.cancelChildren()
         savingEntryIds.clear()
-        removingSavedIds.clear()
-        togglingGlyphIds.clear()
+        refreshQueued = false
         _uiState.value = AppUiState()
     }
 
     fun refresh() {
         val userId = _uiState.value.userId ?: return
         val session = sessionVersion
-        if (_uiState.value.loading) return
+        if (_uiState.value.loading) {
+            refreshQueued = true
+            return
+        }
 
         _uiState.update {
             it.copy(loading = true)
         }
 
         viewModelScope.launch {
-            runCatching {
+            val loaded = runCatching {
                 coroutineScope {
                     val profile = async {
                         userProfileRepository.getProfile(userId)
                     }
                     val history = async {
-                        userDataRepository.getHistory(userId)
+                        userDataRepository.getHistory(userId, limit = Int.MAX_VALUE)
                     }
                     val saved = async {
                         userDataRepository.getSavedVocabulary(userId)
@@ -88,25 +90,22 @@ class AppDataViewModel(
                         analytics = analytics.await(),
                     )
                 }
-            }.onSuccess { loaded ->
-                if (session != sessionVersion) return@launch
+            }
+            if (session != sessionVersion) return@launch
+            if (refreshQueued) {
+                refreshQueued = false
+                _uiState.update { it.copy(loading = false) }
+                refresh()
+                return@launch
+            }
+            loaded.onSuccess { data ->
                 _uiState.update {
-                    it.copy(
-                        profile = loaded.profile,
-                        history = loaded.history,
-                        savedVocabulary = loaded.saved,
-                        analytics = loaded.analytics,
-                        loading = false,
-                    )
+                    it.copy(profile = data.profile, history = data.history,
+                        savedVocabulary = data.saved, analytics = data.analytics, loading = false)
                 }
             }.onFailure {
-                if (session != sessionVersion) return@launch
                 _uiState.update {
-                    it.copy(
-                        loading = false,
-                        message =
-                            "Could not refresh your data. Check your connection and try again.",
-                    )
+                    it.copy(loading = false, message = "Could not refresh your data. Check your connection and try again.")
                 }
             }
         }
@@ -245,14 +244,14 @@ class AppDataViewModel(
 
     /**
      * Called only after the user starts a glyph image search or deliberately
-     * saves a completed research scan. Store one small cropped JPEG preview
-     * and unverified candidate metadata in the EXISTING History collection.
+     * saves a completed research scan. Store the image preview and candidate metadata with the scan.
      */
     fun recordGlyphScan(
         capture: GlyphScanCapture,
         onRecorded: (TranslationRecord?) -> Unit,
     ) {
         val userId = _uiState.value.userId ?: return
+        val session = sessionVersion
         if (capture.previewBase64.isEmpty()) {
             _uiState.update {
                 it.copy(message = "This glyph preview could not be saved. Try a smaller picture.")
@@ -271,13 +270,12 @@ class AppDataViewModel(
                 .onSuccess {
                     // Protect against a previous user's asynchronous result
                     // appearing after sign-out/account switching.
-                    if (_uiState.value.userId == userId) {
+                    if (session == sessionVersion) {
                         _uiState.update { state ->
                             state.copy(
                                 history = (listOf(record) + state.history)
                                     .distinctBy { it.translationId }
-                                    .sortedByDescending { it.createdAtMillis }
-                                    .take(100),
+                                    .sortedByDescending { it.createdAtMillis },
                             )
                         }
                         onRecorded(record)
@@ -285,7 +283,7 @@ class AppDataViewModel(
                     }
                 }
                 .onFailure { error ->
-                    if (_uiState.value.userId == userId) {
+                    if (session == sessionVersion) {
                         showError(error)
                         onRecorded(null)
                     }
@@ -293,111 +291,112 @@ class AppDataViewModel(
         }
     }
 
-    /**
-     * A saved scan is a special item in the EXISTING savedVocabulary store.
-     * The original vocabulary favourites remain unchanged and usable.
-     * A deterministic ID prevents duplicates for the same history scan.
-     */
     fun toggleGlyphFavorite(record: TranslationRecord) {
         val userId = _uiState.value.userId ?: return
         if (!record.glyphScanRecord || record.userId != userId) return
         val id = GlyphScanRecords.favoriteId(userId, record.translationId)
-        if (!togglingGlyphIds.add(id)) return
         val existing = _uiState.value.savedVocabulary.firstOrNull { it.savedId == id }
-        viewModelScope.launch {
-            try {
-                if (existing != null) {
-                    userDataRepository.removeSavedVocabulary(existing.savedId)
-                    if (_uiState.value.userId == userId) {
-                        _uiState.update {
-                            it.copy(
-                                savedVocabulary = it.savedVocabulary.filterNot { entry ->
-                                    entry.savedId == id
-                                },
-                                message = "Glyph removed from favourites.",
-                            )
-                        }
-                    }
-                } else {
-                    val favorite = GlyphScanRecords.makeFavorite(
-                        record, System.currentTimeMillis(),
-                    )
-                    userDataRepository.saveVocabulary(favorite)
-                    if (_uiState.value.userId == userId) {
-                        _uiState.update {
-                            it.copy(
-                                savedVocabulary = (listOf(favorite) + it.savedVocabulary)
-                                    .distinctBy { entry -> entry.savedId },
-                                message = "Glyph saved to favourites.",
-                            )
-                        }
-                    }
-                }
-                if (_uiState.value.userId == userId) refresh()
-            } catch (error: Exception) {
-                if (_uiState.value.userId == userId) showError(error)
-            } finally {
-                togglingGlyphIds.remove(id)
+        if (existing != null) {
+            removeSaved(existing)
+            return
+        }
+
+        val sourceScan = _uiState.value.history.firstOrNull { it.translationId == record.translationId } ?: record
+        changeFavourite(id) { session ->
+            val favorite = GlyphScanRecords.makeFavorite(sourceScan, System.currentTimeMillis())
+            userDataRepository.saveVocabulary(favorite)
+            if (session != sessionVersion) return@changeFavourite
+            _uiState.update {
+                it.copy(savedVocabulary = listOf(favorite) + it.savedVocabulary.filterNot { entry -> entry.savedId == id },
+                    message = "Scan saved to favourites.")
             }
         }
     }
 
     fun removeSaved(item: SavedVocabularyItem) {
-        val userId = _uiState.value.userId ?: return
-        val session = sessionVersion
-        if (item.userId != userId) return
-        if (!removingSavedIds.add(item.savedId)) {
-            return
-        }
-
-        viewModelScope.launch {
-            runCatching {
-                userDataRepository.removeSavedVocabulary(
-                    item.savedId
-                )
-            }.onSuccess {
-                if (_uiState.value.userId != userId || session != sessionVersion) return@launch
-                _uiState.update {
-                    it.copy(
-                        message =
-                            "Removed from saved vocabulary."
-                    )
-                }
-                refresh()
-            }.onFailure { error ->
-                if (_uiState.value.userId == userId && session == sessionVersion) showError(error)
+        if (item.userId != _uiState.value.userId) return
+        changeFavourite(item.savedId) { session ->
+            userDataRepository.removeSavedVocabulary(item.savedId)
+            if (session != sessionVersion) return@changeFavourite
+            _uiState.update {
+                it.copy(savedVocabulary = it.savedVocabulary.filterNot { entry -> entry.savedId == item.savedId },
+                    message = if (item.glyphScanRecord) "Removed from favourites." else "Removed from saved vocabulary.")
             }
+        }
+    }
 
-            removingSavedIds.remove(item.savedId)
+    private fun changeFavourite(id: String, change: suspend (Long) -> Unit) {
+        val session = sessionVersion
+        if (_uiState.value.userId == null || id in _uiState.value.updatingFavouriteIds) return
+        _uiState.update { it.copy(updatingFavouriteIds = it.updatingFavouriteIds + id) }
+        viewModelScope.launch {
+            try {
+                change(session)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (session == sessionVersion) showError(error)
+            } finally {
+                if (session == sessionVersion) {
+                    _uiState.update { it.copy(updatingFavouriteIds = it.updatingFavouriteIds - id) }
+                    refresh()
+                }
+            }
         }
     }
 
     fun deleteHistory(record: TranslationRecord) {
         val userId = _uiState.value.userId ?: return
         val session = sessionVersion
-        if (record.userId != userId) return
-
+        if (record.userId != userId || _uiState.value.clearingGlyphHistory ||
+            record.translationId in _uiState.value.deletingHistoryIds) return
+        val id = record.translationId
+        _uiState.update { it.copy(deletingHistoryIds = it.deletingHistoryIds + id) }
         viewModelScope.launch {
-            runCatching {
-                userDataRepository.deleteTranslation(
-                    translationId = record.translationId,
-                    userId = userId,
-                )
-            }.onSuccess {
-                if (_uiState.value.userId != userId || session != sessionVersion) return@launch
-                _uiState.update {
-                    it.copy(
-                        history = it.history.filterNot { item ->
-                            item.translationId ==
-                                record.translationId
-                        },
-                        message =
-                            "Translation removed from history.",
-                    )
+            try {
+                userDataRepository.deleteTranslation(id, userId)
+                if (session == sessionVersion) _uiState.update {
+                    it.copy(history = it.history.filterNot { item -> item.translationId == id },
+                        message = "Scan removed from history.")
                 }
-                refresh()
-            }.onFailure { error ->
-                if (_uiState.value.userId == userId && session == sessionVersion) showError(error)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (session == sessionVersion) showError(error)
+            } finally {
+                if (session == sessionVersion) {
+                    _uiState.update { it.copy(deletingHistoryIds = it.deletingHistoryIds - id) }
+                    refresh()
+                }
+            }
+        }
+    }
+
+    fun clearGlyphHistory() {
+        val userId = _uiState.value.userId ?: return
+        val session = sessionVersion
+        if (_uiState.value.clearingGlyphHistory || _uiState.value.deletingHistoryIds.isNotEmpty()) return
+        val visibleScanIds = _uiState.value.history.filter(TranslationRecord::glyphScanRecord)
+            .map(TranslationRecord::translationId).toSet()
+        _uiState.update { it.copy(clearingGlyphHistory = true) }
+        viewModelScope.launch {
+            try {
+                userDataRepository.clearGlyphHistory(userId)
+                if (session == sessionVersion) _uiState.update {
+                    it.copy(history = it.history.filterNot { record -> record.translationId in visibleScanIds },
+                        message = "Scan history cleared.")
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (session == sessionVersion) _uiState.update {
+                    it.copy(message = "Couldn’t finish clearing scan history. Check your connection and try again.")
+                }
+            } finally {
+                if (session == sessionVersion) {
+                    _uiState.update { it.copy(clearingGlyphHistory = false) }
+                    refresh()
+                }
             }
         }
     }

@@ -75,6 +75,29 @@ test('Firestore ownership, favourites, dictionary permissions, and suspension',a
 });
 
 
+test('clearing glyph history leaves favourite copies and legacy translations', async () => {
+  const a = await client('clear-history');
+  const uid = (await createUserWithEmailAndPassword(a.auth, 'clear-history@example.test', 'GlyphTest123!')).user.uid;
+  await setDoc(doc(a.db, 'users', uid), { userId: uid, role: 'user', accountStatus: 'active' });
+  const value = { userId: uid, glyphScanRecord: true, glyphImageBase64: 'photo-preview',
+    glyphCandidates: [{ reading: 'K’AK’', englishGloss: 'fire', referenceGraph: '122bv' }] };
+  const scan = doc(a.db, 'translations', 'clear-test-scan');
+  const text = doc(a.db, 'translations', 'clear-test-legacy');
+  const favourite = doc(a.db, 'savedVocabulary', 'clear-test-star');
+  await setDoc(scan, value);
+  await setDoc(text, { userId: uid, sourceText: 'water' });
+  await setDoc(favourite, { ...value, glyphSourceScanId: scan.id });
+  const scans = query(collection(a.db, 'translations'),
+    where('userId', '==', uid), where('glyphScanRecord', '==', true));
+  const selection = await getDocsFromServer(scans);
+  const batch = writeBatch(a.db);
+  selection.docs.forEach(record => batch.delete(record.ref));
+  await batch.commit();
+  assert.equal((await getDocsFromServer(scans)).size, 0);
+  assert.equal((await getDocFromServer(text)).data().sourceText, 'water');
+  assert.equal((await getDocFromServer(favourite)).data().glyphCandidates[0].referenceGraph, '122bv');
+});
+
 test('signed-in members post with optional photos and replies immediately', async () => {
   const author = await client('community-author');
   const reader = await client('community-reader');
