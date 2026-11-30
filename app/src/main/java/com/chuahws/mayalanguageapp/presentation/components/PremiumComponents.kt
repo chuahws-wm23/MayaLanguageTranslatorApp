@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
@@ -39,7 +41,9 @@ fun AppGradientBackground(
         modifier = modifier.fillMaxSize().background(colors.background),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Box(Modifier.widthIn(max = MayaSize.contentMaxWidth).fillMaxWidth()) { content() }
+        CompositionLocalProvider(LocalContentColor provides colors.onBackground) {
+            Box(Modifier.widthIn(max = MayaSize.contentMaxWidth).fillMaxWidth()) { content() }
+        }
     }
 }
 

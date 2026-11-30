@@ -25,6 +25,7 @@ internal fun GlyphReferenceResults(matches: List<GlyphEnglishMatch>, photoHints:
     photo: Bitmap? = null,
     photoDescription: String = "Uploaded scan image",
     onOpenSign: ((Int, String) -> Unit)? = null,
+    onAdjustCrop: (() -> Unit)? = null,
 ) {
     val context=LocalContext.current
     val catalogue=remember(context) { GlyphEnglishMeaningCatalogue.fromAssetsOrNull(context) }
@@ -35,7 +36,8 @@ internal fun GlyphReferenceResults(matches: List<GlyphEnglishMatch>, photoHints:
         when {
             matches.isEmpty() -> {
                 Text("No readable glyph found",style=MaterialTheme.typography.headlineSmall)
-                Text("Try a clearer photo of one complete glyph.")
+                Text(if (onAdjustCrop == null) "Try a clearer photo of one complete glyph."
+                    else "Check that the box contains one complete glyph before you rescan.")
                 Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("Photo tips", style = MaterialTheme.typography.titleMedium)
@@ -86,7 +88,7 @@ internal fun GlyphReferenceResults(matches: List<GlyphEnglishMatch>, photoHints:
                 }
             }
         }
-        if (eligible.isEmpty()) ScanRecoveryActions(onTryAnother, onOpenDictionary)
+        if (eligible.isEmpty()) ScanRecoveryActions(onTryAnother, onOpenDictionary, onAdjustCrop)
         eligible.firstOrNull()?.reference?.let { reference ->
             if (onOpenSign != null) {
                 OutlinedButton(onClick = { onOpenSign(reference.twkmSign, reference.graph) }, modifier = Modifier.fillMaxWidth()) {
@@ -119,17 +121,22 @@ private fun ReferenceComparison(photo: Bitmap, photoDescription: String, catalog
 }
 
 @Composable
-internal fun ScanRecoveryActions(onTryAnother: (() -> Unit)?, onOpenDictionary: (() -> Unit)?) {
-    if (onTryAnother != null) {
-        Button(onClick = onTryAnother, modifier = Modifier.fillMaxWidth()) {
-            Text("Try another photo")
-        }
+internal fun ScanRecoveryActions(
+    onTryAnother: (() -> Unit)?,
+    onOpenDictionary: (() -> Unit)?,
+    onAdjustCrop: (() -> Unit)? = null,
+) {
+    if (onAdjustCrop != null) {
+        Button(onClick = onAdjustCrop, modifier = Modifier.fillMaxWidth()) { Text("Adjust crop and rescan") }
     }
     if (onOpenDictionary != null) {
-        OutlinedButton(onClick = onOpenDictionary, modifier = Modifier.fillMaxWidth()) {
-            Text("Browse dictionary")
+        OutlinedButton(onClick = onOpenDictionary, modifier = Modifier.fillMaxWidth()) { Text("Browse dictionary references") }
+    }
+    if (onTryAnother != null) {
+        if (onAdjustCrop == null) {
+            Button(onClick = onTryAnother, modifier = Modifier.fillMaxWidth()) { Text("Try another photo") }
+        } else {
+            TextButton(onClick = onTryAnother, modifier = Modifier.fillMaxWidth()) { Text("Try another photo") }
         }
-        Text("Open Dictionary tools and choose Find by visible clues to search by shape.",
-            style = MaterialTheme.typography.bodySmall)
     }
 }

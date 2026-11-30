@@ -1,4 +1,4 @@
-import { test, before, after } from 'node:test';
+import { test, before, after, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -19,6 +19,7 @@ before(async()=>{
   assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST,'127.0.0.1:9099');
   env=await initializeTestEnvironment({projectId,firestore:{host:'127.0.0.1',port:8080,rules:readFileSync(new URL('../../firestore.rules',import.meta.url),'utf8')}});
 });
+afterEach(async () => { await env.clearFirestore(); });
 after(async()=>{for(const c of clients){await terminate(c.db);await deleteApp(c.app);}await env?.cleanup();});
 test('real Auth emulator registration, login, password-reset code and new client persistence',async()=>{
   const a=await client('owner');const email='owner@example.test';const password='GlyphTest123!';

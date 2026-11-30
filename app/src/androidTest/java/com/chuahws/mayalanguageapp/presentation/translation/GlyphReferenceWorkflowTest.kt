@@ -137,12 +137,12 @@ class GlyphReferenceWorkflowTest {
             compose.onAllNodesWithContentDescription("Reference drawing for ${ref.reading}").assertCountEquals(0)
         }
         compose.onNodeWithText("Try another photo").performScrollTo().performClick()
-        compose.onNodeWithText("Browse dictionary").performScrollTo().performClick()
+        compose.onNodeWithText("Browse dictionary references").performScrollTo().performClick()
         compose.runOnIdle {
             check(dictionaryOpened && retryRequested)
             score.value = .95f
         }
-        compose.onNodeWithText("Browse dictionary").assertDoesNotExist()
+        compose.onNodeWithText("Browse dictionary references").assertDoesNotExist()
         compose.onNodeWithText("Try another photo").assertDoesNotExist()
         compose.onNodeWithText("Visual similarity 95.00%").assertExists()
         compose.onAllNodes(numericSimilarity).assertCountEquals(1)
@@ -919,7 +919,8 @@ class GlyphReferenceWorkflowTest {
             compose.runOnIdle { model.load(uri) }
             compose.waitUntil(30_000) { model.state.value.bitmap != null && !model.state.value.busy }
             compose.onNodeWithText("Scan picture").performScrollTo().performClick()
-            compose.waitUntil(60_000) { !model.state.value.busy }
+            // Software emulators can spend more than a minute comparing a textured panel.
+            compose.waitUntil(180_000) { !model.state.value.busy }
         }
 
         try {
@@ -937,7 +938,6 @@ class GlyphReferenceWorkflowTest {
             assertTrue(single.multiple.isEmpty())
             assertEquals(night.twkmSign, single.referenceMatches.orEmpty().displayableReference()?.reference?.twkmSign)
             compose.onAllNodesWithText("Glyph by glyph").assertCountEquals(0)
-            screenshot("scanner-display-photo-single")
 
             val panel = listOf(32, 44, 548, 4).map { sign -> catalogue.references.first { it.twkmSign == sign } }
             scan(panel)
@@ -945,7 +945,16 @@ class GlyphReferenceWorkflowTest {
             assertEquals(panel.size, regions.size)
             assertEquals(panel.map { it.twkmSign }, regions.map { it.englishMatches.displayableReference()?.reference?.twkmSign })
             assertEquals(listOf(1 to 1, 1 to 2, 2 to 1, 2 to 2), regions.map { it.region.row to it.region.column })
-            screenshot("scanner-display-photo-panel")
+            compose.waitForIdle()
+            val screenshot = checkNotNull(InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot())
+            try {
+                val output = requireNotNull(context.getExternalFilesDir("screenshots"))
+                File(output, "scanner-display-photo-panel.png").outputStream().use {
+                    screenshot.compress(Bitmap.CompressFormat.PNG, 100, it)
+                }
+            } finally {
+                screenshot.recycle()
+            }
         } finally {
             file.delete()
         }
@@ -1113,6 +1122,71 @@ class GlyphReferenceWorkflowTest {
         compose.onAllNodes(numericSimilarity).assertCountEquals(0)
         screenshot("scanner-unreadable-photo-tips")
         file.delete()
+    }
+
+    @Test fun unreadableCropCanBeEditedAndRescannedOnTheSamePhoto() {
+        val catalogue = requireNotNull(GlyphEnglishMeaningCatalogue.fromAssetsOrNull(context))
+        val fire = catalogue.references.first { it.graph == "122bv" }
+        val glyph = catalogue.imageFor(fire)
+        val photo = Bitmap.createBitmap(400, 200, Bitmap.Config.ARGB_8888)
+        val folder = File(context.cacheDir, "images").apply { mkdirs() }
+        val file = File.createTempFile("crop-recovery-", ".png", folder)
+        val model = GlyphRecognitionViewModel(context.applicationContext as Application)
+        val saved = java.util.concurrent.CopyOnWriteArrayList<GlyphScanCapture>()
+        var dictionaryOpened = false
+        val badBox = GlyphCrop(.55f, .1f, .95f, .9f)
+        try {
+            Canvas(photo).apply {
+                drawColor(Color.WHITE)
+                drawBitmap(glyph, null, Rect(44, 44, 156, 156), null)
+            }
+            file.outputStream().use { photo.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            compose.setContent {
+                MayaTranslateTheme(darkTheme = true) {
+                    GlyphPhotoScreen(onRecordGlyphScan = { capture, _ -> saved.add(capture) },
+                        onToggleGlyphFavorite = {}, savedGlyphIds = emptySet(), onOpenHistory = {},
+                        onOpenFavourites = {}, glyphModel = model, onOpenDictionary = { dictionaryOpened = true })
+                }
+            }
+            compose.runOnIdle { model.load(uri) }
+            compose.waitUntil(30_000) { model.state.value.bitmap != null && !model.state.value.busy }
+            compose.runOnIdle { model.rescanRegion(badBox) }
+            compose.waitUntil(60_000) { saved.size == 1 }
+            assertTrue(saved.single().candidates.isEmpty())
+            assertEquals(listOf(badBox.scanRegion(1)), saved.single().regions)
+            compose.onNodeWithContentDescription("Detected glyph region").assertExists()
+            compose.onNodeWithText("Browse dictionary references").performScrollTo().performClick()
+            assertTrue(dictionaryOpened)
+            compose.onNodeWithText("Adjust crop and rescan").performScrollTo().assertExists()
+            screenshot("scanner-no-match-recovery")
+            compose.onNodeWithText("Adjust crop and rescan").performClick()
+            compose.onNodeWithText("Cancel").performClick()
+            assertEquals(listOf(badBox), model.state.value.scanBoxes)
+            compose.onNodeWithText("Adjust crop and rescan").performScrollTo().performClick()
+            compose.onNodeWithContentDescription("Crop preview. Drag around one glyph.").performTouchInput {
+                val imageHeight = width * .5f
+                val top = (height - imageHeight) / 2
+                swipe(Offset(width * .04f, top + imageHeight * .08f),
+                    Offset(width * .47f, top + imageHeight * .92f), durationMillis = 550)
+            }
+            screenshot("scanner-crop-editor", dialog = true)
+            compose.onNodeWithText("Rescan crop").performScrollTo().performClick()
+            compose.waitUntil(60_000) { saved.size == 2 }
+            assertEquals(fire.twkmSign, saved.last().candidates.single().twkmSign)
+            val correctedBox = model.state.value.scanBoxes.single()
+            assertTrue(correctedBox.right < .5f)
+            assertEquals(listOf(correctedBox.scanRegion(1)), saved.last().regions)
+            val comparison = hasContentDescription("Reference drawing for ${saved.last().candidates.single().reading}")
+            compose.waitUntil(30_000) { compose.onAllNodes(comparison).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNode(comparison).performScrollTo().assertIsDisplayed()
+            screenshot("scanner-crop-recovered")
+        } finally {
+            compose.runOnIdle { model.clear() }
+            glyph.recycle()
+            photo.recycle()
+            file.delete()
+        }
     }
 
     @Test fun originalReferenceArtworkHasVerifiedSourceResolution() {

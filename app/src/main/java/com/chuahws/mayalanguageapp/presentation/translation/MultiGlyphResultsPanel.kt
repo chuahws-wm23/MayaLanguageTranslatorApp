@@ -47,6 +47,7 @@ internal fun MultiGlyphResultsPanel(
     onTryAnother: (() -> Unit)? = null,
     onOpenDictionary: (() -> Unit)? = null,
     onOpenSign: ((Int, String) -> Unit)? = null,
+    onAdjustCrop: (() -> Unit)? = null,
 ) {
     if (results.isEmpty()) return
     var localSelection by rememberSaveable(bitmap, results) { mutableIntStateOf(0) }
@@ -85,9 +86,10 @@ internal fun MultiGlyphResultsPanel(
                 Text(item.note.ifBlank {
                     "No readable reference comparison is available for this region. Try a clearer photo with separated glyphs."
                 }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                ScanRecoveryActions(onTryAnother, onOpenDictionary)
+                ScanRecoveryActions(onTryAnother, onOpenDictionary, onAdjustCrop)
             } else GlyphReferenceResults(item.englishMatches, onOpenDictionary = onOpenDictionary, onTryAnother = onTryAnother,
-                photo = preview, photoDescription = "Detected glyph region ${item.number}", onOpenSign = onOpenSign)
+                photo = preview, photoDescription = "Detected glyph region ${item.number}", onOpenSign = onOpenSign,
+                onAdjustCrop = onAdjustCrop)
         }
     }
 }

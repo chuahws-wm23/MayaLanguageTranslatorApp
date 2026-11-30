@@ -93,6 +93,7 @@ internal fun GlyphPhotoScreen(
     val state by glyphModel.state.collectAsStateWithLifecycle()
     val mode=state.activeMode
     var selectedRegion by rememberSaveable(state.resultRevision) { mutableIntStateOf(0) }
+    var editingCrop by rememberSaveable(state.resultRevision) { mutableStateOf(false) }
     var showCamera by remember { mutableStateOf(false) }
     var permissionMessage by remember { mutableStateOf<String?>(null) }
     val hasCamera=remember(context) { context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) }
@@ -109,6 +110,17 @@ internal fun GlyphPhotoScreen(
             onImageCaptured={ uri -> showCamera=false;glyphModel.load(uri,ownedCapture=true) },
             onError={ message -> showCamera=false;permissionMessage=message })
         return
+    }
+    val adjustCrop: (() -> Unit)? = if (state.bitmap != null && !state.busy) {
+        { editingCrop = true }
+    } else null
+    if (editingCrop) state.bitmap?.let { image ->
+        val initialCrop = state.multiple.getOrNull(selectedRegion)?.region?.crop
+            ?: state.scanBoxes.firstOrNull() ?: GlyphCrop()
+        GlyphCropDialog(image, initialCrop, onDismiss = { editingCrop = false }, onRescan = { crop ->
+            editingCrop = false
+            glyphModel.rescanRegion(crop)
+        })
     }
     val completed=!state.busy && state.bitmap!=null && state.resultRevision > 0 &&
         ((mode=="single" && state.referenceMatches!=null) || mode=="multiple")
@@ -223,16 +235,17 @@ internal fun GlyphPhotoScreen(
                 }
             }
             if (!state.busy && state.message != null && state.referenceMatches == null && state.multiple.isEmpty()) {
-                ScanRecoveryActions({ gallery.launch("image/*") }, onOpenDictionary)
+                ScanRecoveryActions({ gallery.launch("image/*") }, onOpenDictionary, adjustCrop)
             }
             if(!state.busy && mode=="single")state.referenceMatches?.let { GlyphReferenceResults(it, photoHints = state.referenceHints, onOpenDictionary = onOpenDictionary, onTryAnother = { gallery.launch("image/*") }, photo = state.referenceComparisonImage ?: state.bitmap,
                 photoDescription = if (state.scanBoxes.size == 1) "Boxed glyph area"
                     else if (state.referenceComparisonImage != null) "Glyph area with caption excluded"
-                    else "Uploaded scan image", onOpenSign = onOpenSign) }
+                    else "Uploaded scan image", onOpenSign = onOpenSign, onAdjustCrop = adjustCrop) }
             if(!state.busy && mode=="multiple" && state.multiple.isNotEmpty())state.bitmap?.let {
                 MultiGlyphResultsPanel(bitmap=it,results=state.multiple,showOverview=false,
                     selectedIndex=selectedRegion,onRegionSelected={ selectedRegion=it },
-                    onTryAnother = { gallery.launch("image/*") }, onOpenDictionary = onOpenDictionary, onOpenSign = onOpenSign)
+                    onTryAnother = { gallery.launch("image/*") }, onOpenDictionary = onOpenDictionary, onOpenSign = onOpenSign,
+                    onAdjustCrop = adjustCrop)
             }
             state.saveError?.let { Text(it,color=MaterialTheme.colorScheme.error) }
             state.savedScan?.let { record ->

@@ -514,7 +514,40 @@ internal class GlyphRecognitionViewModel(
         }
     }
 
-    /** Full uploaded image; automatic preprocessing only, no manual crop UI. */
+    fun rescanRegion(box: GlyphCrop) {
+        val snapshot = mutable.value
+        val image = snapshot.bitmap ?: return
+        if (snapshot.busy) return
+        val request = ++version
+        work?.cancel()
+        mutable.value = snapshot.copy(
+            busy = true, activeMode = "single", scanBoxes = listOf(box), referenceMatches = null,
+            referenceComparisonImage = null, referenceHints = emptyList(), multiple = emptyList(),
+            resultRevision = 0, savedScan = null, saveError = null, message = null,
+            detectorNote = null, workingPreviewBase64 = "", multipleProgress = "Comparing the selected glyph…",
+        )
+        work = viewModelScope.launch {
+            var cleaned: Bitmap? = null
+            try {
+                val workingPreview = withContext(Dispatchers.Default) {
+                    cleaned = GlyphScreenPhoto.clean(image)
+                    cleaned?.let { GlyphScanPreviewCodec.encode(it, GlyphCrop()) }.orEmpty()
+                }
+                compareBoxedPicture(cleaned ?: image, request, box, workingPreview, checkSingleGlyph = true)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (request == version) mutable.value = mutable.value.copy(
+                    busy = false, multipleProgress = null,
+                    message = "This crop could not be compared. Adjust the box or choose another photo.",
+                )
+            } finally {
+                cleaned?.recycle()
+            }
+        }
+    }
+
+    /** Full uploaded image with optional caption removal. */
     fun compareReference() {
         val snapshot=mutable.value
         val image=snapshot.bitmap ?: return
@@ -591,6 +624,17 @@ internal class GlyphRecognitionViewModel(
         mutable.value = mutable.value.copy(
             activeMode = "single", scanBoxes = listOf(box), multipleProgress = "Comparing the boxed glyph…",
         )
+        compareBoxedPicture(image, request, box, workingPreview)
+        return true
+    }
+
+    private suspend fun compareBoxedPicture(
+        image: Bitmap,
+        request: Int,
+        box: GlyphCrop,
+        workingPreview: String,
+        checkSingleGlyph: Boolean = false,
+    ) {
         var preview: Bitmap? = null
         var keepPreview = false
         try {
@@ -598,9 +642,13 @@ internal class GlyphRecognitionViewModel(
                 val (x, y, width, height) = box.pixels(image.width, image.height)
                 val glyph = Bitmap.createBitmap(image, x, y, width, height)
                 if (glyph !== image) preview = glyph
-                val words = requireNotNull(GlyphEnglishMeaningCatalogue.fromAssetsOrNull(getApplication()))
-                val sounds = requireNotNull(GlyphVisualCatalogue.fromAssetsOrNull(getApplication()))
-                words.searchForScan(glyph, sounds) to GlyphImageQuality.hints(glyph)
+                if (checkSingleGlyph && GlyphPanelGuard.looksLikeDensePanel(glyph)) {
+                    emptyList<GlyphEnglishMatch>() to listOf("Select one complete glyph and keep the surrounding signs outside the box.")
+                } else {
+                    val words = requireNotNull(GlyphEnglishMeaningCatalogue.fromAssetsOrNull(getApplication()))
+                    val sounds = requireNotNull(GlyphVisualCatalogue.fromAssetsOrNull(getApplication()))
+                    words.searchForScan(glyph, sounds) to GlyphImageQuality.hints(glyph)
+                }
             }
             if (request == version) {
                 mutable.value = mutable.value.copy(
@@ -613,7 +661,6 @@ internal class GlyphRecognitionViewModel(
         } finally {
             if (!keepPreview) preview?.recycle()
         }
-        return true
     }
 
     fun recognize() {
