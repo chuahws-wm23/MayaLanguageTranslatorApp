@@ -126,6 +126,7 @@ internal fun ArchiveEntryDialog(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val word = entry.word
     val colors = MaterialTheme.colorScheme
     val note = remember(word?.twkmSign) {
@@ -142,128 +143,130 @@ internal fun ArchiveEntryDialog(
     val usage = remember(entry.key) { signUsage(entry) }
 
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = colors.background,
-            topBar = {
-                TopAppBar(
-                    title = { Text("Glyph reference", style = MaterialTheme.typography.titleLarge) },
-                    actions = { TextButton(onClick = onDismiss) { Text(closeLabel) } },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface),
-                )
-            },
-        ) { insets ->
-            Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.TopCenter) {
-                Column(
-                    Modifier.widthIn(max = MayaSize.contentMaxWidth).fillMaxSize()
-                        .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Surface(
-                        shape = MaterialTheme.shapes.extraLarge,
-                        color = colors.primaryContainer,
-                        contentColor = colors.onPrimaryContainer,
-                        modifier = Modifier.fillMaxWidth(),
+        CompositionLocalProvider(LocalUriHandler provides uriHandler) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = colors.background,
+                topBar = {
+                    TopAppBar(
+                        title = { Text("Glyph reference", style = MaterialTheme.typography.titleLarge) },
+                        actions = { TextButton(onClick = onDismiss) { Text(closeLabel) } },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface),
+                    )
+                },
+            ) { insets ->
+                Box(Modifier.fillMaxSize().padding(insets), contentAlignment = Alignment.TopCenter) {
+                    Column(
+                        Modifier.widthIn(max = MayaSize.contentMaxWidth).fillMaxSize()
+                            .verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                if (word == null) "Syllable sound" else "Word sign · Proposed reading",
-                                style = MaterialTheme.typography.labelLarge,
-                            )
-                            Text(entry.reading(), style = MaterialTheme.typography.displaySmall)
-                            if (word != null) {
-                                Text("English meanings", style = MaterialTheme.typography.titleSmall)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    glosses(word.english).forEach { gloss ->
-                                        Surface(
-                                            shape = MaterialTheme.shapes.small,
-                                            color = colors.surface,
-                                            contentColor = colors.onSurface,
-                                        ) {
-                                            Text(gloss, Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                                style = MaterialTheme.typography.bodyMedium)
+                        Surface(
+                            shape = MaterialTheme.shapes.extraLarge,
+                            color = colors.primaryContainer,
+                            contentColor = colors.onPrimaryContainer,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    if (word == null) "Syllable sound" else "Word sign · Proposed reading",
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                                Text(entry.reading(), style = MaterialTheme.typography.displaySmall)
+                                if (word != null) {
+                                    Text("English meanings", style = MaterialTheme.typography.titleSmall)
+                                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        glosses(word.english).forEach { gloss ->
+                                            Surface(
+                                                shape = MaterialTheme.shapes.small,
+                                                color = colors.surface,
+                                                contentColor = colors.onSurface,
+                                            ) {
+                                                Text(gloss, Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                                    style = MaterialTheme.typography.bodyMedium)
+                                            }
                                         }
                                     }
+                                } else {
+                                    Text("Syllable signs spell sounds. They can be combined to write words or clarify a word sign’s reading.",
+                                        style = MaterialTheme.typography.bodyMedium)
                                 }
+                            }
+                        }
+
+                        ReferenceGallery(entry, index, onSelect = { index = it })
+
+                        DrawingExplanation(entry, index, drawingNote, evidence, source?.sourceUrl)
+
+                        ReferenceSection("How it was used") {
+                            when {
+                                usage != null -> {
+                                    Text(usage.example, style = MaterialTheme.typography.titleSmall, color = colors.primary)
+                                    Text(usage.explanation)
+                                    SourceLink(usage.source.title, usage.source.url)
+                                }
+                                note != null -> {
+                                    Text(note.category, style = MaterialTheme.typography.titleSmall, color = colors.primary)
+                                    Text(note.explanation)
+                                    Text(note.historicalContext)
+                                    SourceLink("Read about this sign", note.sourceUrl)
+                                }
+                                word != null -> {
+                                    Text("Read ${entry.reading()} as a word sign. Check the neighbouring signs to see how it fits the phrase and which English meaning applies.")
+                                }
+                                else -> {
+                                    Text("This sign supplies the sound ${entry.reading()}. Syllable signs can spell parts of a word or help clarify how a nearby word sign is read.")
+                                }
+                            }
+                        }
+
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            FilledTonalButton(onClick = onStudy) {
+                                Icon(Icons.Rounded.BookmarkAdd, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Add to study set")
+                            }
+                            OutlinedButton(onClick = { onNote(index) }) {
+                                Icon(Icons.Rounded.EditNote, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Write research note")
+                            }
+                            OutlinedButton(onClick = onCompare) { Text(compareLabel) }
+                        }
+
+                        ReferenceSection("Catalogue and sources") {
+                            if (word != null) {
+                                Text("TWKM reading evidence · Level ${word.scholarlyLevel} of 8", style = MaterialTheme.typography.titleSmall)
+                                Text("Levels describe the evidence for a reading. Level 1 is the most established and level 8 is the most tentative.",
+                                    style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            }
+                            val credit = if (source == null) {
+                                "Drawing by Christian Prager, TWKM / University of Bonn. CC BY 4.0."
                             } else {
-                                Text("Syllable signs spell sounds. They can be combined to write words or clarify a word sign’s reading.",
-                                    style = MaterialTheme.typography.bodyMedium)
+                                "Drawing by ${source.creator}. ${source.license}. ${source.adaptation}"
                             }
-                        }
-                    }
-
-                    ReferenceGallery(entry, index, onSelect = { index = it })
-
-                    DrawingExplanation(entry, index, drawingNote, evidence, source?.sourceUrl)
-
-                    ReferenceSection("How it was used") {
-                        when {
-                            usage != null -> {
-                                Text(usage.example, style = MaterialTheme.typography.titleSmall, color = colors.primary)
-                                Text(usage.explanation)
-                                SourceLink(usage.source.title, usage.source.url)
+                            Text(credit, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                            val licenseCode = when (source?.license ?: "CC BY 4.0") {
+                                "CC BY 4.0" -> "by"
+                                "CC BY-SA 4.0" -> "by-sa"
+                                else -> null
                             }
-                            note != null -> {
-                                Text(note.category, style = MaterialTheme.typography.titleSmall, color = colors.primary)
-                                Text(note.explanation)
-                                Text(note.historicalContext)
-                                SourceLink("Read about this sign", note.sourceUrl)
+                            if (licenseCode != null) {
+                                SourceLink("View artwork license", "https://creativecommons.org/licenses/$licenseCode/4.0/")
                             }
-                            word != null -> {
-                                Text("Read ${entry.reading()} as a word sign. Check the neighbouring signs to see how it fits the phrase and which English meaning applies.")
+                            TextButton(onClick = {
+                                copyDictionaryText(context, "Glyph details",
+                                    listOfNotNull(entry.reading(), entry.meaning(), entry.caption(index), "Drawing ID $graph",
+                                        credit, source?.sourceUrl, drawingNote?.source?.url, usage?.source?.url,
+                                        evidence?.snapshotUrl, CATALOGUE_URL).distinct().joinToString("\n"))
+                            }) {
+                                Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text("Copy glyph details")
                             }
-                            else -> {
-                                Text("This sign supplies the sound ${entry.reading()}. Syllable signs can spell parts of a word or help clarify how a nearby word sign is read.")
-                            }
+                            SourceLink("View catalogue source", CATALOGUE_URL)
+                            SourceLink("Cross-check catalogue IDs online", "https://mayaglyphs.org/concordances.html")
                         }
-                    }
-
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        FilledTonalButton(onClick = onStudy) {
-                            Icon(Icons.Rounded.BookmarkAdd, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Add to study set")
-                        }
-                        OutlinedButton(onClick = { onNote(index) }) {
-                            Icon(Icons.Rounded.EditNote, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Write research note")
-                        }
-                        OutlinedButton(onClick = onCompare) { Text(compareLabel) }
-                    }
-
-                    ReferenceSection("Catalogue and sources") {
-                        if (word != null) {
-                            Text("TWKM reading evidence · Level ${word.scholarlyLevel} of 8", style = MaterialTheme.typography.titleSmall)
-                            Text("Levels describe the evidence for a reading. Level 1 is the most established and level 8 is the most tentative.",
-                                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                        }
-                        val credit = if (source == null) {
-                            "Drawing by Christian Prager, TWKM / University of Bonn. CC BY 4.0."
-                        } else {
-                            "Drawing by ${source.creator}. ${source.license}. ${source.adaptation}"
-                        }
-                        Text(credit, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                        val licenseCode = when (source?.license ?: "CC BY 4.0") {
-                            "CC BY 4.0" -> "by"
-                            "CC BY-SA 4.0" -> "by-sa"
-                            else -> null
-                        }
-                        if (licenseCode != null) {
-                            SourceLink("View artwork license", "https://creativecommons.org/licenses/$licenseCode/4.0/")
-                        }
-                        TextButton(onClick = {
-                            copyDictionaryText(context, "Glyph details",
-                                listOfNotNull(entry.reading(), entry.meaning(), entry.caption(index), "Drawing ID $graph",
-                                    credit, source?.sourceUrl, drawingNote?.source?.url, usage?.source?.url,
-                                    evidence?.snapshotUrl, CATALOGUE_URL).distinct().joinToString("\n"))
-                        }) {
-                            Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp))
-                            Spacer(Modifier.width(6.dp))
-                            Text("Copy glyph details")
-                        }
-                        SourceLink("View catalogue source", CATALOGUE_URL)
-                        SourceLink("Cross-check catalogue IDs online", "https://mayaglyphs.org/concordances.html")
                     }
                 }
             }
