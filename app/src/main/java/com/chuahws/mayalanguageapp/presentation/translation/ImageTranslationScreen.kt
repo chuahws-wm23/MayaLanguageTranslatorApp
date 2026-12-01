@@ -259,8 +259,8 @@ internal fun GlyphPhotoScreen(
                 }
             } else if (!state.busy && state.message != null && state.referenceMatches == null && state.multiple.isEmpty()) {
                 if (1 in damagedRegions) Text(fragmentStatus(false), style = MaterialTheme.typography.titleMedium)
+                ScanRecoveryActions({ gallery.launch("image/*") }, onOpenDictionary, adjustCrop, 1 in damagedRegions)
                 DamageMarkAction(1 in damagedRegions, setDamage?.let { change -> { change(1, it) } })
-                ScanRecoveryActions({ gallery.launch("image/*") }, onOpenDictionary, adjustCrop)
             }
             if(!state.busy && mode=="single")state.referenceMatches?.let { GlyphReferenceResults(it, photoHints = state.referenceHints, onOpenDictionary = onOpenDictionary, onTryAnother = { gallery.launch("image/*") }, photo = state.referenceComparisonImage ?: state.bitmap,
                 photoDescription = if (state.scanBoxes.size == 1) "Boxed glyph area"

@@ -364,10 +364,13 @@ class GlyphReferenceWorkflowTest {
             MultiGlyphItem(2, GlyphDetectedRegion(GlyphCrop(left = .5f), 1, 2), null, null, ""),
         )
         val damage = mutableStateOf(emptyList<Int>())
+        var dictionaryOpened = false
+        var referenceOpened: Pair<Int, String>? = null
         compose.setContent {
             MayaTranslateTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
-                    MultiGlyphResultsPanel(photo, regions, showOverview = false, onOpenDictionary = {},
+                    MultiGlyphResultsPanel(photo, regions, showOverview = false, onOpenDictionary = { dictionaryOpened = true },
+                        onOpenSign = { sign, drawing -> referenceOpened = sign to drawing },
                         damagedRegions = damage.value, onSetDamage = { number, marked ->
                             damage.value = if (marked) damage.value + number else damage.value - number
                         })
@@ -379,13 +382,18 @@ class GlyphReferenceWorkflowTest {
         compose.onNodeWithText("Mark as damaged").performScrollTo().performClick()
         assertEquals(listOf(2), damage.value)
         compose.onNodeWithText("No reference found for this fragment").assertExists()
-        compose.onNodeWithText("Browse dictionary references").assertExists()
+        compose.onNodeWithText("Browse drawings for features you can still see, such as lines or shapes.").assertExists()
+        compose.onNodeWithText("Open reference in dictionary").assertDoesNotExist()
+        compose.onNodeWithText("Browse dictionary references").performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(dictionaryOpened) }
 
         compose.onNodeWithContentDescription("Show region 1").performScrollTo().performClick()
         compose.onNodeWithText("Reference drawing matched").assertExists()
         compose.onNodeWithText("Mark as damaged").performScrollTo().performClick()
         compose.onNodeWithText("Possible reference for this fragment").assertExists()
         compose.onNodeWithText("Reference drawing matched").assertDoesNotExist()
+        compose.onNodeWithText("Open reference in dictionary").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(fire.twkmSign to fire.graph, referenceOpened) }
         compose.onNodeWithText("Damaged glyph · Remove label").performScrollTo().performClick()
         assertEquals(listOf(2), damage.value)
         compose.onNodeWithText("Reference drawing matched").assertExists()
@@ -714,8 +722,10 @@ class GlyphReferenceWorkflowTest {
                 }
             }
         }
-        compose.onNodeWithContentDescription("Uploaded scan image").assertExists()
-        compose.onNodeWithText("Open reference in dictionary").performScrollTo().performClick()
+        val scan = compose.onNodeWithContentDescription("Uploaded scan image")
+        val open = compose.onNodeWithText("Open reference in dictionary").performScrollTo()
+        assertTrue(open.fetchSemanticsNode().positionInRoot.y < scan.fetchSemanticsNode().positionInRoot.y)
+        open.assertIsDisplayed().performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodesWithText("Drawing 2 of ${sign.size}").fetchSemanticsNodes().isNotEmpty()
         }

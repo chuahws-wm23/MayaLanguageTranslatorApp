@@ -22,7 +22,11 @@ import com.chuahws.mayalanguageapp.presentation.components.fragmentStatus
 
 /** Exact drawing equality is not a verified historical identification. */
 @Composable
-internal fun GlyphReferenceResults(matches: List<GlyphEnglishMatch>, photoHints: List<String> = emptyList(), onOpenDictionary: (() -> Unit)? = null, onTryAnother: (() -> Unit)? = null,
+internal fun GlyphReferenceResults(
+    matches: List<GlyphEnglishMatch>,
+    photoHints: List<String> = emptyList(),
+    onOpenDictionary: (() -> Unit)? = null,
+    onTryAnother: (() -> Unit)? = null,
     photo: Bitmap? = null,
     photoDescription: String = "Uploaded scan image",
     onOpenSign: ((Int, String) -> Unit)? = null,
@@ -30,83 +34,91 @@ internal fun GlyphReferenceResults(matches: List<GlyphEnglishMatch>, photoHints:
     damaged: Boolean = false,
     onSetDamage: ((Boolean) -> Unit)? = null,
 ) {
-    val context=LocalContext.current
-    val catalogue=remember(context) { GlyphEnglishMeaningCatalogue.fromAssetsOrNull(context) }
-    val decision = matches.referenceDecision()
-    val eligible = listOfNotNull(matches.displayableReference())
-    val exact=eligible.filter { it.identicalNormalizedDrawing }.singleOrNull()
-    Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+    val context = LocalContext.current
+    val catalogue = remember(context) { GlyphEnglishMeaningCatalogue.fromAssetsOrNull(context) }
+    val match = matches.displayableReference()
+    val exact = match?.identicalNormalizedDrawing == true
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         when {
             damaged -> {
-                Text(fragmentStatus(eligible.isNotEmpty()), style = MaterialTheme.typography.headlineSmall)
-                val possible = eligible.firstOrNull()
-                if (catalogue != null && possible != null) {
-                    if (photo != null) ReferenceComparison(photo, photoDescription, catalogue, possible, "Your fragment")
-                    EnglishMeaningMatchRow(catalogue, possible, showArtwork = photo == null, showSimilarity = false)
-                }
+                Text(fragmentStatus(match != null), style = MaterialTheme.typography.headlineSmall)
+                Text(
+                    if (match != null) "Compare the surviving details with the drawing in the dictionary."
+                    else "Browse drawings for features you can still see, such as lines or shapes.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             matches.isEmpty() -> {
-                Text("No readable glyph found",style=MaterialTheme.typography.headlineSmall)
+                Text("No readable glyph found", style = MaterialTheme.typography.headlineSmall)
                 Text(if (onAdjustCrop == null) "Try a clearer photo of one complete glyph."
                     else "Check that the box contains one complete glyph before you rescan.")
-                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Photo tips", style = MaterialTheme.typography.titleMedium)
-                        photoHints.ifEmpty { listOf(
-                            "Use soft, even light and keep the camera steady.",
-                            "Include the whole glyph, with a little space around it.",
-                        ) }.distinct().take(3).forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                    }
-                }
             }
-            eligible.isEmpty() -> {
-                Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("No match found", style = MaterialTheme.typography.titleLarge)
-                        val reason = when (decision) {
-                            GlyphReferenceDecision.CATALOGUE_CONFLICT -> "The catalogue uses this drawing for more than one sign."
-                            GlyphReferenceDecision.AMBIGUOUS -> "Several references look too similar to suggest one reliably."
-                            GlyphReferenceDecision.STROKES_DIFFER -> "The outline and strokes differ from the nearest drawing."
-                            GlyphReferenceDecision.SYLLABLE_REFERENCE -> "A syllable drawing is closer. Browse Syllables in the dictionary."
-                            else -> "No reference exceeded 85% visual similarity."
-                        }
-                        Text(reason, style = MaterialTheme.typography.bodyMedium)
-                        photoHints.firstOrNull()?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    }
+            match == null -> {
+                val reason = when (matches.referenceDecision()) {
+                    GlyphReferenceDecision.CATALOGUE_CONFLICT -> "The catalogue uses this drawing for more than one sign."
+                    GlyphReferenceDecision.AMBIGUOUS -> "Several references look too similar to suggest one reliably."
+                    GlyphReferenceDecision.STROKES_DIFFER -> "The outline and strokes differ from the nearest drawing."
+                    GlyphReferenceDecision.SYLLABLE_REFERENCE -> "A syllable drawing is closer. Browse Syllables in the dictionary."
+                    else -> "No reference exceeded 85% visual similarity."
                 }
+                ResultStatus("No match found", reason, MaterialTheme.colorScheme.secondaryContainer,
+                    photoHints.firstOrNull())
             }
-            exact!=null -> {
-                Text("Reference drawing matched",style=MaterialTheme.typography.headlineSmall)
+            exact -> {
+                Text("Reference drawing matched", style = MaterialTheme.typography.headlineSmall)
                 Text("Same reference drawing. Meaning depends on context.",
-                    style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-                if (catalogue != null) {
-                    if (photo != null) ReferenceComparison(photo, photoDescription, catalogue, exact)
-                    EnglishMeaningMatchRow(catalogue, exact, showArtwork = photo == null)
-                }
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            else -> {
-                Surface(color=MaterialTheme.colorScheme.tertiaryContainer,shape=MaterialTheme.shapes.large) {
-                    Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                        Text("Closest reference found",style=MaterialTheme.typography.titleLarge)
-                        Text("Visual match, not a confirmed reading.",
-                            style=MaterialTheme.typography.bodyMedium)
-                    }
-                }
-                Text("Nearest reference",style=MaterialTheme.typography.titleLarge)
-                if(catalogue!=null)eligible.take(MAX_CLOSEST_REFERENCES).forEachIndexed { rank,match ->
-                    if (photo != null) ReferenceComparison(photo, photoDescription, catalogue, match)
-                    EnglishMeaningMatchRow(catalogue, match, rank + 1, showArtwork = photo == null)
+            else -> ResultStatus("Closest reference found", "Visual match, not a confirmed reading.",
+                MaterialTheme.colorScheme.tertiaryContainer)
+        }
+
+        if (match != null) {
+            val reference = match.reference
+            if (onOpenSign != null) {
+                Button(
+                    onClick = { onOpenSign(reference.twkmSign, reference.graph) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                ) { Text("Open reference in dictionary") }
+            }
+            if (!exact && !damaged) Text("Nearest reference", style = MaterialTheme.typography.titleLarge)
+            if (catalogue != null) {
+                if (photo != null) ReferenceComparison(photo, photoDescription, catalogue, match,
+                    scanLabel = if (damaged) "Your fragment" else "Your scan")
+                EnglishMeaningMatchRow(
+                    catalogue,
+                    match,
+                    rank = if (exact || damaged) null else 1,
+                    showArtwork = photo == null,
+                    showSimilarity = !damaged,
+                )
+            }
+        } else {
+            ScanRecoveryActions(onTryAnother, onOpenDictionary, onAdjustCrop, damaged)
+        }
+        DamageMarkAction(damaged, onSetDamage)
+        if (!damaged && matches.isEmpty()) {
+            Surface(color = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.large) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Photo tips", style = MaterialTheme.typography.titleMedium)
+                    photoHints.ifEmpty { listOf(
+                        "Use soft, even light and keep the camera steady.",
+                        "Include the whole glyph, with a little space around it.",
+                    ) }.distinct().take(3).forEach { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 }
             }
         }
-        DamageMarkAction(damaged, onSetDamage)
-        if (eligible.isEmpty()) ScanRecoveryActions(onTryAnother, onOpenDictionary, onAdjustCrop)
-        eligible.firstOrNull()?.reference?.let { reference ->
-            if (onOpenSign != null) {
-                OutlinedButton(onClick = { onOpenSign(reference.twkmSign, reference.graph) }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Open reference in dictionary")
-                }
-            }
+    }
+}
+
+@Composable
+private fun ResultStatus(title: String, description: String, color: Color, hint: String? = null) {
+    Surface(color = color, shape = MaterialTheme.shapes.large) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(description, style = MaterialTheme.typography.bodyMedium)
+            hint?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         }
     }
 }
@@ -138,19 +150,28 @@ internal fun ScanRecoveryActions(
     onTryAnother: (() -> Unit)?,
     onOpenDictionary: (() -> Unit)?,
     onAdjustCrop: (() -> Unit)? = null,
+    damaged: Boolean = false,
 ) {
+    val browseFragment = damaged && onOpenDictionary != null
+    val modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+    if (browseFragment) {
+        Button(onClick = onOpenDictionary, modifier = modifier) { Text("Browse dictionary references") }
+    }
     if (onAdjustCrop != null) {
-        Button(onClick = onAdjustCrop, modifier = Modifier.fillMaxWidth()) { Text("Adjust crop and rescan") }
-    }
-    if (onOpenDictionary != null) {
-        OutlinedButton(onClick = onOpenDictionary, modifier = Modifier.fillMaxWidth()) { Text("Browse dictionary references") }
-    }
-    if (onTryAnother != null) {
-        if (onAdjustCrop == null) {
-            Button(onClick = onTryAnother, modifier = Modifier.fillMaxWidth()) { Text("Try another photo") }
+        if (browseFragment) {
+            OutlinedButton(onClick = onAdjustCrop, modifier = modifier) { Text("Adjust crop and rescan") }
         } else {
-            TextButton(onClick = onTryAnother, modifier = Modifier.fillMaxWidth()) { Text("Try another photo") }
+            Button(onClick = onAdjustCrop, modifier = modifier) { Text("Adjust crop and rescan") }
         }
+    }
+    if (onTryAnother != null && onAdjustCrop == null && !browseFragment) {
+        Button(onClick = onTryAnother, modifier = modifier) { Text("Try another photo") }
+    }
+    if (!browseFragment && onOpenDictionary != null) {
+        OutlinedButton(onClick = onOpenDictionary, modifier = modifier) { Text("Browse dictionary references") }
+    }
+    if (onTryAnother != null && (onAdjustCrop != null || browseFragment)) {
+        TextButton(onClick = onTryAnother, modifier = modifier) { Text("Try another photo") }
     }
 }
 

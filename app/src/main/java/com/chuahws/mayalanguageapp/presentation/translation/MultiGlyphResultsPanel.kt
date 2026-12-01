@@ -88,11 +88,11 @@ internal fun MultiGlyphResultsPanel(
             val setDamage = onSetDamage?.let { change -> { value: Boolean -> change(item.number, value) } }
             if (item.englishMatches.isEmpty()) {
                 Text(if (damaged) fragmentStatus(false) else "No readable glyph found", style = MaterialTheme.typography.titleLarge)
-                if (!damaged) Text(item.note.ifBlank {
-                    "No readable reference comparison is available for this region. Try a clearer photo with separated glyphs."
-                }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (damaged) "Browse drawings for features you can still see, such as lines or shapes."
+                    else item.note.ifBlank { "Try a clearer photo with more space between glyphs." },
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ScanRecoveryActions(onTryAnother, onOpenDictionary, onAdjustCrop, damaged)
                 DamageMarkAction(damaged, setDamage)
-                ScanRecoveryActions(onTryAnother, onOpenDictionary, onAdjustCrop)
             } else GlyphReferenceResults(item.englishMatches, onOpenDictionary = onOpenDictionary, onTryAnother = onTryAnother,
                 photo = preview, photoDescription = "Detected glyph region ${item.number}", onOpenSign = onOpenSign,
                 onAdjustCrop = onAdjustCrop, damaged = damaged, onSetDamage = setDamage)
