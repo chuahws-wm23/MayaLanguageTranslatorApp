@@ -4,19 +4,26 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import com.chuahws.mayalanguageapp.presentation.components.ClearSearchButton
 import com.chuahws.mayalanguageapp.presentation.components.EmptyStatePanel
 
@@ -91,9 +98,10 @@ internal fun ResearchNoteEditor(
     onSave: (ResearchNote) -> Unit,
     onClose: () -> Unit,
 ) {
-    var note by androidx.compose.runtime.saveable.rememberSaveable(entry.key) { mutableStateOf(initial.text) }
-    var source by androidx.compose.runtime.saveable.rememberSaveable(entry.key) { mutableStateOf(initial.source) }
-    var confirmDelete by androidx.compose.runtime.saveable.rememberSaveable(entry.key) { mutableStateOf(false) }
+    var note by rememberSaveable(entry.key) { mutableStateOf(initial.text) }
+    var source by rememberSaveable(entry.key) { mutableStateOf(initial.source) }
+    var confirmDelete by rememberSaveable(entry.key) { mutableStateOf(false) }
+    var showPrompts by rememberSaveable(entry.key) { mutableStateOf(initial.text.isBlank()) }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -112,19 +120,53 @@ internal fun ResearchNoteEditor(
             Text(entry.reading(), style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
                 note, { note = it }, label = { Text("Your note") },
-                supportingText = {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("What can you see? Note lines, shapes, or broken edges.")
-                        Text("What do you want to check? Name a reading or drawing to compare.")
-                    }
-                },
-                minLines = 3, modifier = Modifier.fillMaxWidth(),
+                minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth(),
             )
+            NoteWritingPrompts(showPrompts) { showPrompts = !showPrompts }
             OutlinedTextField(source, { source = it }, label = { Text("Source link or citation") },
-                supportingText = { Text("For example, an object ID, museum label, or photo link.") },
+                supportingText = { Text("Optional. Add an object ID, museum label, or photo link.") },
                 modifier = Modifier.fillMaxWidth())
             if (initial.text.isNotBlank() || initial.source.isNotBlank()) {
                 TextButton(onClick = { confirmDelete = true }) { Text("Delete note") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NoteWritingPrompts(expanded: Boolean, onToggle: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = colors.surfaceContainerLow,
+        border = BorderStroke(1.dp, colors.outlineVariant),
+    ) {
+        Column {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+                    .clickable(role = Role.Button, onClick = onToggle)
+                    .padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.EditNote, null, Modifier.size(20.dp), tint = colors.primary)
+                Text("Writing prompts", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                Icon(if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, Modifier.size(20.dp))
+            }
+            if (expanded) Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("What can you see?", style = MaterialTheme.typography.labelLarge)
+                    Text("Describe visible details, like two curls or a broken edge.",
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("What do you want to check?", style = MaterialTheme.typography.labelLarge)
+                    Text("Name a possible reading or a drawing to compare.",
+                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                }
             }
         }
     }
