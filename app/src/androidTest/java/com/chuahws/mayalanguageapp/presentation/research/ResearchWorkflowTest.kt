@@ -15,6 +15,8 @@ import com.chuahws.mayalanguageapp.presentation.dictionary.DictionaryNotebookSto
 import com.chuahws.mayalanguageapp.presentation.dictionary.GlyphDictionaryHubScreen
 import com.chuahws.mayalanguageapp.presentation.dictionary.ResearchNote
 import com.chuahws.mayalanguageapp.presentation.dictionary.ResearchNoteEditor
+import com.chuahws.mayalanguageapp.presentation.dictionary.researchNoteKey
+import com.chuahws.mayalanguageapp.integration.glyph.GlyphEnglishMeaningCatalogue
 import com.chuahws.mayalanguageapp.presentation.theme.MayaTranslateTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -96,16 +98,73 @@ class ResearchWorkflowTest {
         compose.runOnIdle { assertEquals(ResearchNote("The lower edge is broken.", "Object A-17"), saved) }
     }
 
+    @Test fun noteUsesTheSelectedDrawingAndTheNotebookCanReopenIt() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val account = UUID.randomUUID().toString()
+        val store = DictionaryNotebookStore(context, account)
+        val drawings = requireNotNull(GlyphEnglishMeaningCatalogue.fromAssetsOrNull(context))
+            .references.filter { it.twkmSign == 122 }
+        val selectedDrawing = drawings[1].graph
+        val generalNote = ResearchNote("Check the reading in context")
+        val linkedNote = ResearchNote("The flame curls inwards.", "Object A-17")
+        val notesOnly = mutableStateOf(false)
+        store.save(DictionaryNotebook(notes = mapOf("word-122" to generalNote)))
+        try {
+            compose.setContent {
+                MayaTranslateTheme {
+                    key(notesOnly.value) {
+                        if (notesOnly.value) GlyphDictionaryHubScreen(accountId = account, notesOnly = true)
+                        else GlyphDictionaryHubScreen(accountId = account, requestedSign = 122)
+                    }
+                }
+            }
+            val secondDrawing = "Drawing 2 of ${drawings.size}"
+            compose.waitUntil(30_000) {
+                compose.onAllNodesWithContentDescription("Next drawing").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithContentDescription("Next drawing").performScrollTo().performClick()
+            compose.onNodeWithText(secondDrawing).assertExists()
+            compose.onNodeWithText("Write research note").performScrollTo().performClick()
+            compose.onNodeWithText("Linked drawing").assertIsDisplayed()
+            compose.onNodeWithText("TWKM #122 · $selectedDrawing").assertExists()
+            compose.onNodeWithText("Your note").performScrollTo().performTextReplacement(linkedNote.text)
+            compose.onNodeWithText("Source link or citation").performScrollTo().performTextReplacement(linkedNote.source)
+            compose.onNodeWithText("Save note").performClick()
+            compose.runOnIdle {
+                assertEquals(mapOf("word-122" to generalNote, researchNoteKey("word-122", selectedDrawing) to linkedNote),
+                    store.load().notes)
+                notesOnly.value = true
+            }
+            compose.waitUntil(30_000) {
+                compose.onAllNodesWithText(linkedNote.text).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText(generalNote.text).assertExists()
+            compose.onNodeWithText("View drawing").performScrollTo().performClick()
+            compose.onNodeWithText(secondDrawing).assertExists()
+            compose.onNodeWithText("Back to notes").performClick()
+            compose.onNodeWithText(linkedNote.text).performScrollTo().assertIsDisplayed()
+        } finally {
+            store.save(DictionaryNotebook())
+        }
+    }
+
     @Test fun reportPreviewIncludesSavedNotesOnlyWhenSelected() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val account = UUID.randomUUID().toString()
         val store = DictionaryNotebookStore(context, account)
         val savedNote = "Check the crosshatching against the original image"
-        store.save(DictionaryNotebook(notes = mapOf("word-122" to ResearchNote(savedNote, "Object catalogue"))))
+        val linkedNote = "Compare the outline of this exact drawing"
+        val otherNote = "For a different drawing"
+        store.save(DictionaryNotebook(notes = mapOf(
+            "word-122" to ResearchNote(savedNote, "Object catalogue"),
+            researchNoteKey("word-122", "122bv") to ResearchNote(linkedNote, "Museum A-17"),
+            researchNoteKey("word-122", "122hp") to ResearchNote(otherNote),
+        )))
         try {
             val scan = TranslationRecord(
                 translationId = "research-report", userId = account, glyphScanRecord = true,
-                glyphCandidates = listOf(GlyphScanCandidate(twkmSign = 122, reading = "K'AK'", englishGloss = "fire", visualOverlap = .96)),
+                glyphCandidates = listOf(GlyphScanCandidate(twkmSign = 122, reading = "K'AK'", englishGloss = "fire",
+                    visualOverlap = .96, referenceGraph = "122bv")),
             )
             compose.setContent { MayaTranslateTheme { ReportPreview(listOf(scan), onClose = {}) } }
             val includeNotes = compose.onNodeWithText("Include saved research notes")
@@ -114,6 +173,10 @@ class ResearchWorkflowTest {
             includeNotes.performClick().assertIsOn()
             compose.onNodeWithText(savedNote).assertExists()
             compose.onNodeWithText("Object catalogue").assertExists()
+            compose.onNodeWithText("K'AK' · TWKM #122 · 122bv").assertExists()
+            compose.onNodeWithText(linkedNote).assertExists()
+            compose.onNodeWithText("Museum A-17").assertExists()
+            compose.onNodeWithText(otherNote).assertDoesNotExist()
         } finally {
             store.save(DictionaryNotebook())
         }

@@ -31,6 +31,13 @@ internal const val CATALOGUE_URL = "https://classicmayan.org/portal/signcatalog"
 
 internal fun ArchiveEntry.reading() = word?.reading ?: title
 internal fun ArchiveEntry.meaning() = if (word != null) title else subtitle
+internal fun ArchiveEntry.drawingIndex(id: String): Int? = (0 until count).firstOrNull { graph(it) == id }
+
+private fun ArchiveEntry.noteCaption(index: Int): String {
+    val label = caption(index)
+    return if (label.endsWith(" · ${graph(index)}")) label
+    else "${label.substringBefore(" · ")} · ${graph(index)}"
+}
 
 internal fun copyDictionaryText(context: Context, label: String, text: String) {
     context.getSystemService(ClipboardManager::class.java)
@@ -97,11 +104,13 @@ internal fun ResearchNoteEditor(
     initial: ResearchNote,
     onSave: (ResearchNote) -> Unit,
     onClose: () -> Unit,
+    drawingId: String? = null,
 ) {
-    var note by rememberSaveable(entry.key) { mutableStateOf(initial.text) }
-    var source by rememberSaveable(entry.key) { mutableStateOf(initial.source) }
-    var confirmDelete by rememberSaveable(entry.key) { mutableStateOf(false) }
-    var showPrompts by rememberSaveable(entry.key) { mutableStateOf(initial.text.isBlank()) }
+    val drawing = drawingId?.let(entry::drawingIndex)
+    var note by rememberSaveable(entry.key, drawingId) { mutableStateOf(initial.text) }
+    var source by rememberSaveable(entry.key, drawingId) { mutableStateOf(initial.source) }
+    var confirmDelete by rememberSaveable(entry.key, drawingId) { mutableStateOf(false) }
+    var showPrompts by rememberSaveable(entry.key, drawingId) { mutableStateOf(initial.text.isBlank()) }
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
@@ -117,7 +126,25 @@ internal fun ResearchNoteEditor(
                 enabled = note.isNotBlank() || source.isNotBlank(),
             ) { Text("Save note") }
         }) {
-            Text(entry.reading(), style = MaterialTheme.typography.titleMedium)
+            if (drawing != null) {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainerLow, shape = MaterialTheme.shapes.medium,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                    Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.width(54.dp)) { ArchiveDrawing(entry, drawing, 50, artworkPadding = 3) }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("Linked drawing", style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary)
+                            Text(entry.reading(), style = MaterialTheme.typography.titleMedium)
+                            Text(entry.noteCaption(drawing), style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            } else {
+                Text(entry.reading(), style = MaterialTheme.typography.titleMedium)
+                Text(if (drawingId == null) "General glyph note" else "Drawing unavailable · $drawingId",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             OutlinedTextField(
                 note, { note = it }, label = { Text("Your note") },
                 minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth(),
@@ -176,19 +203,22 @@ private fun NoteWritingPrompts(expanded: Boolean, onToggle: () -> Unit) {
 internal fun ResearchNotes(
     entries: Map<String, ArchiveEntry>,
     notes: Map<String, ResearchNote>,
-    onEdit: (ArchiveEntry) -> Unit,
+    onEdit: (String) -> Unit,
+    onViewDrawing: (ArchiveEntry, String) -> Unit,
     onClose: () -> Unit,
 ) {
     DictionaryToolDialog("Research notes", onClose) {
-        ResearchNotesContent(entries, notes, onEdit)
+        ResearchNotesContent(entries, notes, onEdit, onViewDrawing)
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun ResearchNotesContent(
     entries: Map<String, ArchiveEntry>,
     notes: Map<String, ResearchNote>,
-    onEdit: (ArchiveEntry) -> Unit,
+    onEdit: (String) -> Unit,
+    onViewDrawing: (ArchiveEntry, String) -> Unit,
 ) {
     val context = LocalContext.current
     var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
@@ -197,40 +227,55 @@ internal fun ResearchNotesContent(
             leadingIcon = { Icon(Icons.Rounded.Search, null) },
             trailingIcon = { ClearSearchButton(query) { query = "" } },
             singleLine = true, modifier = Modifier.fillMaxWidth())
-        val matches = notes.mapNotNull { (key, note) ->
-            val entry = entries[key] ?: return@mapNotNull null
-            if (listOf(entry.reading(), note.text, note.source).none { it.contains(query.trim(), true) }) {
-                return@mapNotNull null
-            }
-            entry to note
+        val matches = notes.filter { (key, note) ->
+            val entry = entries[key.noteEntryKey()]
+            val drawingId = key.noteDrawingId().orEmpty()
+            entry != null && listOf(entry.reading(), drawingId, note.text, note.source)
+                .any { it.contains(query.trim(), true) }
         }
         if (matches.isEmpty()) {
             EmptyStatePanel(
                 Icons.Rounded.EditNote,
                 if (notes.isEmpty()) "No notes yet" else "No matching notes",
-                if (notes.isEmpty()) "Open a dictionary entry and choose Write research note." else "Search for a reading, note, or source.",
+                if (notes.isEmpty()) "Open a dictionary entry and choose Write research note." else "Search for a reading, drawing ID, note, or source.",
                 actionLabel = "Clear search", onAction = if (query.isNotBlank()) ({ query = "" }) else null,
             )
         }
-        matches.forEach { (entry, note) ->
+        matches.forEach { (key, note) ->
+            val entry = entries.getValue(key.noteEntryKey())
+            val drawingId = key.noteDrawingId()
+            val drawing = drawingId?.let(entry::drawingIndex)
+            val scopeLabel = when {
+                drawing != null -> entry.noteCaption(drawing)
+                drawingId != null -> "Drawing unavailable · $drawingId"
+                else -> "General glyph note"
+            }
             OutlinedCard(
                 Modifier.fillMaxWidth(), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
             ) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Box(Modifier.width(58.dp)) { ArchiveDrawing(entry, 0, 54, artworkPadding = 4) }
+                        if (drawing != null) {
+                            Box(Modifier.width(58.dp)) { ArchiveDrawing(entry, drawing, 54, artworkPadding = 4) }
+                        }
+
                         Column(Modifier.weight(1f)) {
                             Text(entry.reading(), style = MaterialTheme.typography.titleMedium)
                             Text(entry.meaning(), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(scopeLabel, style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary)
                         }
                     }
                     if (note.text.isNotBlank()) Text(note.text)
                     if (note.source.isNotBlank()) Text(note.source, style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { onEdit(entry) }) { Text("Edit") }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (drawing != null) {
+                            FilledTonalButton(onClick = { onViewDrawing(entry, drawingId) }) { Text("View drawing") }
+                        }
+                        TextButton(onClick = { onEdit(key) }) { Text("Edit") }
                         TextButton(onClick = {
-                            copyDictionaryText(context, "Research note", listOf(entry.reading(), entry.caption(0), note.text, note.source)
+                            copyDictionaryText(context, "Research note", listOf(entry.reading(), scopeLabel, note.text, note.source)
                                 .filter { it.isNotBlank() }.joinToString("\n"))
                         }) { Text("Copy note") }
                     }

@@ -119,11 +119,12 @@ internal fun ArchiveEntryDialog(
     entry: ArchiveEntry,
     initialIndex: Int,
     compareLabel: String,
-    onCompare: () -> Unit,
+    onCompare: (() -> Unit)?,
     onStudy: () -> Unit,
     onNote: (Int) -> Unit,
     closeLabel: String,
     onDismiss: () -> Unit,
+    onGeneralNote: ((Int) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -231,7 +232,12 @@ internal fun ArchiveEntryDialog(
                                 Spacer(Modifier.width(6.dp))
                                 Text("Write research note")
                             }
-                            OutlinedButton(onClick = onCompare) { Text(compareLabel) }
+                            if (onGeneralNote != null) {
+                                TextButton(onClick = { onGeneralNote(index) }) { Text("General glyph note") }
+                            }
+                            if (onCompare != null) {
+                                OutlinedButton(onClick = onCompare) { Text(compareLabel) }
+                            }
                         }
 
                         ReferenceSection("Catalogue and sources") {

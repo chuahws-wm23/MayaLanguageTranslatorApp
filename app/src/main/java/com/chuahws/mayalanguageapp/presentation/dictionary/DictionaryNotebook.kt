@@ -6,6 +6,14 @@ import org.json.JSONObject
 
 internal data class ResearchNote(val text: String = "", val source: String = "")
 
+// Legacy note keys contain only the entry ID. Drawing notes use the stable catalogue graph ID.
+internal fun researchNoteKey(entryKey: String, drawing: String? = null): String =
+    if (drawing.isNullOrBlank()) entryKey else "$entryKey|$drawing"
+
+internal fun String.noteEntryKey(): String = substringBefore('|')
+
+internal fun String.noteDrawingId(): String? = substringAfter('|', "").ifBlank { null }
+
 internal data class DictionaryNotebook(
     val notes: Map<String, ResearchNote> = emptyMap(),
     val sets: Map<String, List<String>> = emptyMap(),

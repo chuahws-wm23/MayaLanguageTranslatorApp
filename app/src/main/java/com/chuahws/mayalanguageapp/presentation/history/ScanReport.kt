@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.core.content.FileProvider
 import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
 import com.chuahws.mayalanguageapp.presentation.dictionary.DictionaryNotebookStore
+import com.chuahws.mayalanguageapp.presentation.dictionary.researchNoteKey
 import com.chuahws.mayalanguageapp.domain.service.GlyphDisplayPolicy
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphEnglishMeaningCatalogue
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphScanPreviewCodec
@@ -69,10 +70,18 @@ internal fun ReportPreview(
     val savedNotes = remember(context, scans, activity) {
         if (activity != null) emptyList() else scans.groupBy { it.userId.ifBlank { "local" } }.flatMap { (account, records) ->
             val notebook = DictionaryNotebookStore(context, account).load()
-            records.flatMap { GlyphDisplayPolicy.visible(it.glyphCandidates) }.distinctBy { it.twkmSign }
-                .mapNotNull { candidate ->
-                    notebook.notes["word-${candidate.twkmSign}"]?.let {
-                        ReportResearchNote(candidate.twkmSign, candidate.reading, it)
+            records.flatMap { GlyphDisplayPolicy.visible(it.glyphCandidates) }
+                .groupBy { it.twkmSign }
+                .flatMap { (sign, candidates) ->
+                    val entryKey = "word-$sign"
+                    val reading = candidates.first().reading
+                    buildList {
+                        notebook.notes[entryKey]?.let { add(ReportResearchNote(sign, reading, it)) }
+                        candidates.map { it.referenceGraph }.filter { it.isNotBlank() }.distinct().forEach { drawingId ->
+                            notebook.notes[researchNoteKey(entryKey, drawingId)]?.let {
+                                add(ReportResearchNote(sign, reading, it, drawingId))
+                            }
+                        }
                     }
                 }
         }
@@ -218,7 +227,7 @@ internal fun ReportPreview(
                                         Text("Include saved research notes", style = MaterialTheme.typography.titleSmall)
                                     }
                                     if (includeNotes) savedNotes.forEach { entry ->
-                                        Text("${entry.reading} · TWKM #${entry.sign}", style = MaterialTheme.typography.titleSmall)
+                                        Text(entry.label, style = MaterialTheme.typography.titleSmall)
                                         if (entry.note.text.isNotBlank()) Text(entry.note.text)
                                         if (entry.note.source.isNotBlank()) Text(entry.note.source, style = MaterialTheme.typography.bodySmall)
                                     }

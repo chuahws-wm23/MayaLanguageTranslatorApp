@@ -113,6 +113,7 @@ fun GlyphDictionaryHubScreen(
     }
     var tool by rememberSaveable { mutableStateOf<String?>(null) }
     var activeEntry by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeNoteKey by rememberSaveable { mutableStateOf<String?>(null) }
     var compareFirst by rememberSaveable { mutableStateOf<String?>(null) }
     var activeSet by rememberSaveable { mutableStateOf<String?>(null) }
     var setName by rememberSaveable { mutableStateOf("") }
@@ -194,38 +195,6 @@ fun GlyphDictionaryHubScreen(
             else current.notes + (key to note)
         updateNotebook(current.copy(notes = notes))
     }
-    if (notesOnly) {
-        AppGradientBackground {
-            Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                when {
-                    loaded == null -> CircularProgressIndicator()
-                    archive == null -> {
-                        Text("Notes could not be loaded.")
-                        TextButton(onClick = { reload++ }) { Text("Try again") }
-                    }
-                    else -> {
-                        ScreenIntro("Your research notebook", "Record what you see, where the glyph came from, and what to check next.")
-                        if (notebook.notes.isEmpty()) {
-                            Button(onClick = onOpenDictionary) { Text("Open glyph dictionary") }
-                        } else {
-                            OutlinedButton(onClick = onOpenDictionary) { Text("Open glyph dictionary") }
-                        }
-                        ResearchNotesContent(byKey, notebook.notes) { activeEntry = it.key }
-                    }
-                }
-            }
-        }
-        byKey[activeEntry]?.let { entry ->
-            ResearchNoteEditor(entry, notebook.notes[entry.key] ?: ResearchNote(), { note ->
-                saveNote(entry.key, note)
-                activeEntry = null
-            }, { activeEntry = null })
-        }
-        return
-    }
     LaunchedEffect(archive, requestedSign, requestedDrawing) {
         if (archive == null || requestedSign == null) return@LaunchedEffect
         val entry = byKey["word-$requestedSign"]
@@ -238,17 +207,31 @@ fun GlyphDictionaryHubScreen(
     }
     val chosen = byKey[activeEntry]
     val first = byKey[compareFirst]
-    fun closeTool() { tool = null; activeEntry = null }
+    fun closeTool() { tool = null; activeEntry = null; activeNoteKey = null }
+    fun editNote(key: String) {
+        activeNoteKey = key
+        tool = "note"
+    }
+    fun viewNoteDrawing(entry: ArchiveEntry, graph: String) {
+        closeTool()
+        openedFromScan = false
+        openedDrawing = graph
+        opened = entry.key
+    }
     when (tool) {
         "compare" -> if (first != null && chosen != null) CompareEntries(first, chosen) {
             compareFirst = null
             closeTool()
         }
-        "note" -> if (chosen != null) ResearchNoteEditor(chosen, notebook.notes[chosen.key] ?: ResearchNote(), { note ->
-            saveNote(chosen.key, note)
-            closeTool()
-        }, ::closeTool)
-        "notes" -> ResearchNotes(byKey, notebook.notes, { entry -> activeEntry = entry.key; tool = "note" }, ::closeTool)
+        "note" -> activeNoteKey?.let { key ->
+            byKey[key.noteEntryKey()]?.let { entry ->
+                ResearchNoteEditor(entry, notebook.notes[key] ?: ResearchNote(), { note ->
+                    saveNote(key, note)
+                    closeTool()
+                }, ::closeTool, drawingId = key.noteDrawingId())
+            }
+        }
+        "notes" -> ResearchNotes(byKey, notebook.notes, ::editNote, ::viewNoteDrawing, ::closeTool)
         "add" -> if (chosen != null) {
             fun addToSet(name: String) {
                 if (name.isBlank()) return
@@ -316,6 +299,68 @@ fun GlyphDictionaryHubScreen(
             }?.let { entry.key to it }
         }.toMap()
     }
+    if (tool == null) byKey[opened]?.let { entry ->
+        val returnToScan = onBackToScan.takeIf { openedFromScan }
+        fun closeEntry() {
+            opened = null
+            openedDrawing = null
+            openedFromScan = false
+        }
+        val requestedIndex = openedDrawing?.let(entry::drawingIndex)
+        fun compareEntry() {
+            closeEntry()
+            if (compareFirst == null || compareFirst == entry.key) compareFirst = entry.key
+            else { activeEntry = entry.key; tool = "compare" }
+        }
+        ArchiveEntryDialog(entry, initialIndex = requestedIndex ?: matchingDrawings[entry.key] ?: 0,
+            compareLabel = if (compareFirst == null || compareFirst == entry.key) "Select for comparison" else "Compare with ${first?.reading().orEmpty()}",
+            onCompare = if (notesOnly) null else ::compareEntry,
+            onStudy = { closeEntry(); activeEntry = entry.key; setName = ""; tool = "add" },
+            onNote = { drawing ->
+                val graph = entry.graph(drawing)
+                openedDrawing = graph
+                editNote(researchNoteKey(entry.key, graph))
+            },
+            onGeneralNote = { drawing ->
+                openedDrawing = entry.graph(drawing)
+                editNote(researchNoteKey(entry.key))
+            },
+            closeLabel = when {
+                returnToScan != null -> referenceCloseLabel
+                notesOnly -> "Back to notes"
+                else -> "Close"
+            },
+            onDismiss = {
+                closeEntry()
+                returnToScan?.invoke()
+            })
+    }
+    if (notesOnly) {
+        AppGradientBackground {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                when {
+                    loaded == null -> CircularProgressIndicator()
+                    archive == null -> {
+                        Text("Notes could not be loaded.")
+                        TextButton(onClick = { reload++ }) { Text("Try again") }
+                    }
+                    else -> {
+                        ScreenIntro("Your research notebook", "Record what you see, where the glyph came from, and what to check next.")
+                        if (notebook.notes.isEmpty()) {
+                            Button(onClick = onOpenDictionary) { Text("Open glyph dictionary") }
+                        } else {
+                            OutlinedButton(onClick = onOpenDictionary) { Text("Open glyph dictionary") }
+                        }
+                        ResearchNotesContent(byKey, notebook.notes, ::editNote, ::viewNoteDrawing)
+                    }
+                }
+            }
+        }
+        return
+    }
     val term = remember(query) { searchKey(query) }
     val filtered = remember(entries, term, guiding, matchingDrawings) {
         entries.filter { (!guiding || it.key in matchingDrawings) && it.searchText.contains(term, ignoreCase = true) }
@@ -326,33 +371,6 @@ fun GlyphDictionaryHubScreen(
     }
     val currentPage=ListPaging.safePage(page,filtered.size)
     val visibleEntries=ListPaging.pageItems(filtered,currentPage)
-    if (tool == null) byKey[opened]?.let { entry ->
-        val returnToScan = onBackToScan.takeIf { openedFromScan }
-        fun closeEntry() {
-            opened = null
-            openedDrawing = null
-            openedFromScan = false
-        }
-        val requestedIndex = openedDrawing?.let { graph -> (0 until entry.count).firstOrNull { entry.graph(it) == graph } }
-        ArchiveEntryDialog(entry, initialIndex = requestedIndex ?: matchingDrawings[entry.key] ?: 0,
-            compareLabel = if (compareFirst == null || compareFirst == entry.key) "Select for comparison" else "Compare with ${first?.reading().orEmpty()}",
-            onCompare = {
-                closeEntry()
-                if (compareFirst == null || compareFirst == entry.key) compareFirst = entry.key
-                else { activeEntry = entry.key; tool = "compare" }
-            },
-            onStudy = { closeEntry(); activeEntry = entry.key; setName = ""; tool = "add" },
-            onNote = { drawing ->
-                openedDrawing = entry.graph(drawing)
-                activeEntry = entry.key
-                tool = "note"
-            },
-            closeLabel = if (returnToScan != null) referenceCloseLabel else "Close",
-            onDismiss = {
-                closeEntry()
-                returnToScan?.invoke()
-            })
-    }
     AppGradientBackground {
         Column(Modifier.fillMaxSize()) {
             Column(

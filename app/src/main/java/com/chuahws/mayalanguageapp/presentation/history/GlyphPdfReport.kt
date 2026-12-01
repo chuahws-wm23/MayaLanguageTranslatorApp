@@ -379,7 +379,7 @@ internal fun writeReport(
             section("Saved research notes")
             researchNotes.forEach { entry ->
                 reserve(48f)
-                paragraph("${entry.reading} · TWKM #${entry.sign}", 14f, true)
+                paragraph(entry.label, 14f, true)
                 if (entry.note.text.isNotBlank()) paragraph(entry.note.text)
                 if (entry.note.source.isNotBlank()) paragraph("Source recorded by the user: ${entry.note.source}", 10f)
             }

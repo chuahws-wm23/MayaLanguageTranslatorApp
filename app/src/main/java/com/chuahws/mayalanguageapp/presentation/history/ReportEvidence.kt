@@ -76,6 +76,8 @@ internal fun reportScanDate(scan: TranslationRecord): String =
         .format(Date(scan.createdAtMillis))
     else "Date unavailable"
 
-internal data class ReportResearchNote(val sign: Int, val reading: String, val note: ResearchNote)
+internal data class ReportResearchNote(val sign: Int, val reading: String, val note: ResearchNote, val drawingId: String? = null) {
+    val label: String get() = listOfNotNull(reading, "TWKM #$sign", drawingId).joinToString(" · ")
+}
 
 internal data class ReportStudyNotes(val source: String = "", val followUp: String = "")
