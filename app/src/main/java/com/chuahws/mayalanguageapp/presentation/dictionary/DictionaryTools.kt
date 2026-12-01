@@ -112,10 +112,16 @@ internal fun ResearchNoteEditor(
             Text(entry.reading(), style = MaterialTheme.typography.titleMedium)
             OutlinedTextField(
                 note, { note = it }, label = { Text("Your note") },
-                supportingText = { Text("What do you notice or want to verify?") },
+                supportingText = {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("What can you see? Note lines, shapes, or broken edges.")
+                        Text("What do you want to check? Name a reading or drawing to compare.")
+                    }
+                },
                 minLines = 3, modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(source, { source = it }, label = { Text("Source link or citation") },
+                supportingText = { Text("For example, an object ID, museum label, or photo link.") },
                 modifier = Modifier.fillMaxWidth())
             if (initial.text.isNotBlank() || initial.source.isNotBlank()) {
                 TextButton(onClick = { confirmDelete = true }) { Text("Delete note") }
