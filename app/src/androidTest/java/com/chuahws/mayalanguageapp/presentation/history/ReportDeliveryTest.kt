@@ -79,13 +79,13 @@ class ReportDeliveryTest {
             referenceGraph = fire.graph, matchedReferenceDrawing = true)
         val scan = TranslationRecord(translationId = "exact", glyphScanRecord = true,
             createdAtMillis = 1700000000000L, glyphImageBase64 = packed, glyphScanKind = "BLOCKS", glyphRegionCount = 2,
-            glyphRegions = listOf(GlyphCrop(.075f, .125f, .425f, .85f).scanRegion(1),
+            glyphDamagedRegions = listOf(2), glyphRegions = listOf(GlyphCrop(.075f, .125f, .425f, .85f).scanRegion(1),
                 GlyphCrop(.575f, .125f, .925f, .85f).scanRegion(2)),
             glyphCandidates = listOf(candidate.copy(regionIndex = 1),
                 GlyphScanCandidate(god.twkmSign, god.reading, god.english, .93,
                     regionIndex = 2, referenceGraph = god.graph)))
         val scans = listOf(scan, scan.copy(translationId = "unmatched", glyphScanKind = "", glyphRegionCount = 1,
-            glyphRegions = emptyList(), glyphCandidates = emptyList(), glyphResultNote = "No clear glyph region found."))
+            glyphDamagedRegions = listOf(1), glyphRegions = emptyList(), glyphCandidates = emptyList(), glyphResultNote = "No clear glyph region found."))
 
         val directory = File(context.cacheDir, "reports").apply { mkdirs() }
         val saved = File.createTempFile("device-save-", ".pdf", directory)

@@ -34,4 +34,13 @@ class ReportEvidenceTest {
         assertEquals(GlyphCrop(.5f, 0f, 1f, 1f), evidence.regions[1].crop)
         assertNull(evidence.regions[2].crop)
     }
+    @Test fun damageChangesTheReportLabelWithoutChangingTheReferenceCandidate() {
+        val exact = GlyphScanCandidate(twkmSign = 122, visualOverlap = 1.0, matchedReferenceDrawing = true)
+        val scan = TranslationRecord(glyphCandidates = listOf(exact), glyphDamagedRegions = listOf(1))
+        val evidence = scan.reportEvidence()
+        assertEquals("Possible reference for this fragment", evidence.resultLabel)
+        assertEquals(ReportOutcome.SUGGESTED, evidence.outcome)
+        assertEquals(exact, evidence.lead)
+        assertEquals("No reference found for this fragment", scan.copy(glyphCandidates = emptyList()).reportEvidence().resultLabel)
+    }
 }

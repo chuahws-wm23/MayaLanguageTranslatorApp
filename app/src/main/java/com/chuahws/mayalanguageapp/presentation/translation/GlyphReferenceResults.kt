@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import com.chuahws.mayalanguageapp.presentation.components.ReferenceDrawing
+import com.chuahws.mayalanguageapp.presentation.components.fragmentStatus
 
 /** Exact drawing equality is not a verified historical identification. */
 @Composable
@@ -26,6 +27,8 @@ internal fun GlyphReferenceResults(matches: List<GlyphEnglishMatch>, photoHints:
     photoDescription: String = "Uploaded scan image",
     onOpenSign: ((Int, String) -> Unit)? = null,
     onAdjustCrop: (() -> Unit)? = null,
+    damaged: Boolean = false,
+    onSetDamage: ((Boolean) -> Unit)? = null,
 ) {
     val context=LocalContext.current
     val catalogue=remember(context) { GlyphEnglishMeaningCatalogue.fromAssetsOrNull(context) }
@@ -34,6 +37,14 @@ internal fun GlyphReferenceResults(matches: List<GlyphEnglishMatch>, photoHints:
     val exact=eligible.filter { it.identicalNormalizedDrawing }.singleOrNull()
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         when {
+            damaged -> {
+                Text(fragmentStatus(eligible.isNotEmpty()), style = MaterialTheme.typography.headlineSmall)
+                val possible = eligible.firstOrNull()
+                if (catalogue != null && possible != null) {
+                    if (photo != null) ReferenceComparison(photo, photoDescription, catalogue, possible, "Your fragment")
+                    EnglishMeaningMatchRow(catalogue, possible, showArtwork = photo == null, showSimilarity = false)
+                }
+            }
             matches.isEmpty() -> {
                 Text("No readable glyph found",style=MaterialTheme.typography.headlineSmall)
                 Text(if (onAdjustCrop == null) "Try a clearer photo of one complete glyph."
@@ -88,6 +99,7 @@ internal fun GlyphReferenceResults(matches: List<GlyphEnglishMatch>, photoHints:
                 }
             }
         }
+        DamageMarkAction(damaged, onSetDamage)
         if (eligible.isEmpty()) ScanRecoveryActions(onTryAnother, onOpenDictionary, onAdjustCrop)
         eligible.firstOrNull()?.reference?.let { reference ->
             if (onOpenSign != null) {
@@ -100,11 +112,12 @@ internal fun GlyphReferenceResults(matches: List<GlyphEnglishMatch>, photoHints:
 }
 
 @Composable
-private fun ReferenceComparison(photo: Bitmap, photoDescription: String, catalogue: GlyphEnglishMeaningCatalogue, match: GlyphEnglishMatch) {
+private fun ReferenceComparison(photo: Bitmap, photoDescription: String, catalogue: GlyphEnglishMeaningCatalogue,
+    match: GlyphEnglishMatch, scanLabel: String = "Your scan") {
     val reference = match.reference
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Your scan", style = MaterialTheme.typography.labelLarge)
+            Text(scanLabel, style = MaterialTheme.typography.labelLarge)
             Surface(shape = MaterialTheme.shapes.medium, color = Color.White) {
                 Image(photo.asImageBitmap(), photoDescription,
                     Modifier.fillMaxWidth().height(124.dp).padding(8.dp), contentScale = ContentScale.Fit)
@@ -138,5 +151,15 @@ internal fun ScanRecoveryActions(
         } else {
             TextButton(onClick = onTryAnother, modifier = Modifier.fillMaxWidth()) { Text("Try another photo") }
         }
+    }
+}
+
+@Composable
+internal fun DamageMarkAction(damaged: Boolean, onSetDamage: ((Boolean) -> Unit)?) {
+    if (damaged) {
+        AssistChip(onClick = { onSetDamage?.invoke(false) }, enabled = onSetDamage != null,
+            label = { Text("Damaged glyph · Remove label") })
+    } else if (onSetDamage != null) {
+        TextButton(onClick = { onSetDamage(true) }) { Text("Mark as damaged") }
     }
 }

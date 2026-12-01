@@ -193,7 +193,7 @@ internal fun ReportsScreen(
                                     best?.englishGloss?.takeIf { it.isNotBlank() }?.let {
                                         Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     }
-                                    Text(evidence.outcome.label, style = MaterialTheme.typography.labelMedium, color = colors.primary)
+                                    Text(evidence.resultLabel, style = MaterialTheme.typography.labelMedium, color = colors.primary)
                                     Text(reportScanDate(scan), style = MaterialTheme.typography.bodySmall)
                                 }
                                 Checkbox(checked, onCheckedChange = null)

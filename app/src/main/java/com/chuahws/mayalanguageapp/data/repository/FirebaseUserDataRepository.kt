@@ -1,6 +1,7 @@
 package com.chuahws.mayalanguageapp.data.repository
 
 import com.chuahws.mayalanguageapp.domain.model.FeedbackItem
+import com.chuahws.mayalanguageapp.domain.model.GlyphScanRecords
 import com.chuahws.mayalanguageapp.domain.model.InputType
 import com.chuahws.mayalanguageapp.domain.model.SavedVocabularyItem
 import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
@@ -123,6 +124,27 @@ class FirebaseUserDataRepository(
         }
 
         ref.delete().await()
+    }
+
+    override suspend fun setGlyphRegionDamage(
+        userId: String,
+        scanId: String,
+        region: Int,
+        damaged: Boolean,
+    ): List<Int> {
+        val scanRef = firestore.collection("translations").document(scanId)
+        val favouriteRef = firestore.collection("savedVocabulary").document(GlyphScanRecords.favoriteId(userId, scanId))
+        return firestore.runTransaction { transaction ->
+            val scan = transaction.get(scanRef).toObject(TranslationRecord::class.java)
+            require(scan != null && scan.userId == userId)
+            val regions = GlyphScanRecords.setDamage(scan, region, damaged)
+            val favourite = transaction.get(favouriteRef).toObject(SavedVocabularyItem::class.java)
+            transaction.update(scanRef, "glyphDamagedRegions", regions)
+            if (favourite?.userId == userId && favourite.glyphScanRecord && favourite.glyphSourceScanId == scanId) {
+                transaction.update(favouriteRef, "glyphDamagedRegions", regions)
+            }
+            regions
+        }.await()
     }
 
     override suspend fun clearGlyphHistory(userId: String) {

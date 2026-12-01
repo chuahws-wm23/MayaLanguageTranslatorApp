@@ -19,6 +19,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -33,7 +36,9 @@ import androidx.compose.ui.window.DialogProperties
 import com.chuahws.mayalanguageapp.domain.model.GlyphScanCandidate
 import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
 import com.chuahws.mayalanguageapp.domain.service.GlyphDisplayPolicy
+import com.chuahws.mayalanguageapp.integration.glyph.GlyphCrop
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphEnglishMeaningCatalogue
+import com.chuahws.mayalanguageapp.presentation.history.reportEvidence
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphLearningNotes
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphMoreLearningNotes
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphScanPreviewCodec
@@ -50,10 +55,17 @@ fun GlyphScanThumbnail(
     side: Dp = 74.dp,
     modifier: Modifier = Modifier.size(side),
     description: String = "Saved preview of the scanned Maya glyph",
+    crop: GlyphCrop? = null,
 ) {
     val image = remember(imageBase64) { GlyphScanPreviewCodec.decode(imageBase64)?.asImageBitmap() }
     if (image != null) {
-        Image(image, description, modifier.background(Color.White), contentScale = ContentScale.Fit)
+        val painter = remember(image, crop) {
+            if (crop == null) BitmapPainter(image) else {
+                val (x, y, width, height) = crop.pixels(image.width, image.height)
+                BitmapPainter(image, IntOffset(x, y), IntSize(width, height))
+            }
+        }
+        Image(painter, description, modifier.background(Color.White), contentScale = ContentScale.Fit)
     } else {
         Surface(modifier, shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceVariant) {
             Box(contentAlignment = Alignment.Center) {
@@ -67,13 +79,16 @@ internal fun scanDateLabel(millis: Long): String =
     if (millis > 0) DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
     else "Date unavailable"
 
+internal fun fragmentStatus(hasReference: Boolean): String = if (hasReference)
+    "Possible reference for this fragment" else "No reference found for this fragment"
+
 @Composable
-private fun ScanOutcome(found: Boolean) {
+private fun ScanOutcome(found: Boolean, damaged: Boolean = false) {
     val colors = MaterialTheme.colorScheme
     Surface(shape = MaterialTheme.shapes.extraSmall,
-        color = if (found) colors.primaryContainer else colors.tertiaryContainer,
-        contentColor = if (found) colors.onPrimaryContainer else colors.onTertiaryContainer) {
-        Text(if (found) "Results found" else "No results found",
+        color = if (found && !damaged) colors.primaryContainer else colors.tertiaryContainer,
+        contentColor = if (found && !damaged) colors.onPrimaryContainer else colors.onTertiaryContainer) {
+        Text(if (damaged) fragmentStatus(found) else if (found) "Results found" else "No results found",
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall)
     }
 }
@@ -117,7 +132,11 @@ internal fun ScanLibraryCard(
                 GlyphScanThumbnail(scan.glyphImageBase64, side = 70.dp)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                ScanOutcome(best != null)
+                ScanOutcome(best != null, scan.glyphRegionCount <= 1 && 1 in scan.glyphDamagedRegions)
+                if (scan.glyphDamagedRegions.isNotEmpty()) {
+                    val label = if (scan.glyphRegionCount <= 1) "Damaged glyph" else "Contains damaged regions"
+                    Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                }
                 Text(best?.reading?.takeIf(String::isNotBlank) ?: "Unidentified glyph",
                     style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 best?.englishGloss?.takeIf(String::isNotBlank)?.let {
@@ -163,10 +182,13 @@ internal fun GlyphScanDetailsDialog(
 ) {
     val context = LocalContext.current
     val uri = LocalUriHandler.current
+    val regions = remember(scan) { scan.reportEvidence().regions.filter { it.candidate != null || it.damaged } }
     var selected by rememberSaveable(scan.translationId) { mutableIntStateOf(0) }
-    var showReferenceDetails by rememberSaveable(scan.translationId, selected) { mutableStateOf(false) }
-    val candidates = scan.glyphCandidates
-    val candidate = candidates.getOrNull(selected) ?: candidates.firstOrNull()
+    val region = regions.firstOrNull { it.number == selected } ?: regions.firstOrNull()
+    val candidate = region?.candidate
+    val damaged = region?.damaged == true
+    val fragmentCrop = region?.crop?.takeIf { damaged }
+    var showReferenceDetails by rememberSaveable(scan.translationId, region?.number) { mutableStateOf(false) }
     val catalogue by produceState<GlyphEnglishMeaningCatalogue?>(null, context, candidate != null) {
         if (candidate != null) value = withContext(Dispatchers.IO) {
             runCatching { GlyphEnglishMeaningCatalogue.fromAssetsOrNull(context) }.getOrNull()
@@ -195,7 +217,8 @@ internal fun GlyphScanDetailsDialog(
                 ) {
                     Surface(shape = MaterialTheme.shapes.large, color = colors.surface, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ScanOutcome(candidate != null)
+                            if (damaged) Text("Damaged glyph", style = MaterialTheme.typography.labelLarge)
+                            ScanOutcome(candidate != null, damaged)
                             Text(candidate?.reading?.takeIf(String::isNotBlank) ?: "Unidentified glyph",
                                 Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
                             candidate?.englishGloss?.takeIf(String::isNotBlank)?.let {
@@ -203,24 +226,24 @@ internal fun GlyphScanDetailsDialog(
                             }
                             Text(dateLabel, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                             if (scan.glyphRegionCount > 1) {
-                                Text("${candidates.size} of ${scan.glyphRegionCount} regions with a suggested reference",
+                                Text("${regions.count { it.candidate != null }} of ${scan.glyphRegionCount} regions with a suggested reference",
                                     style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
-                    if (candidates.size > 1) {
+                    if (regions.size > 1 || (damaged && scan.glyphRegionCount > 1)) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            candidates.forEachIndexed { index, result ->
-                                FilterChip(selected == index, { selected = index }, {
-                                    Text("Region ${result.regionIndex.takeIf { it > 0 } ?: index + 1}")
+                            regions.forEach { result ->
+                                FilterChip(region?.number == result.number, { selected = result.number }, {
+                                    Text(if (result.damaged) "Region ${result.number} · Damaged" else "Region ${result.number}")
                                 })
                             }
                         }
                     }
                     BoxWithConstraints(Modifier.fillMaxWidth()) {
                         val uploaded: @Composable (Modifier) -> Unit = { modifier ->
-                            ScanImagePanel("Your scan image", modifier) {
-                                GlyphScanThumbnail(scan.glyphImageBase64,
+                            ScanImagePanel(if (fragmentCrop == null) "Your scan image" else "Your fragment", modifier) {
+                                GlyphScanThumbnail(scan.glyphImageBase64, crop = fragmentCrop,
                                     modifier = Modifier.fillMaxWidth().height(if (candidate == null) 224.dp else 172.dp),
                                     description = "Your saved scan image")
                             }
@@ -256,7 +279,7 @@ internal fun GlyphScanDetailsDialog(
                         }
                     }
                     if (candidate == null) {
-                        Text(scan.glyphResultNote.ifBlank { "No suitable reference was found for this scan." },
+                        if (!damaged) Text(scan.glyphResultNote.ifBlank { "No suitable reference was found for this scan." },
                             style = MaterialTheme.typography.bodyMedium)
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -270,7 +293,7 @@ internal fun GlyphScanDetailsDialog(
                             }
                             Text("Proposed reading from visual comparison. Check the surrounding inscription for context.",
                                 style = MaterialTheme.typography.bodyMedium)
-                            if (scan.glyphScanKind != "RESEARCH" && GlyphDisplayPolicy.accepts(candidate.visualOverlap.toFloat())) {
+                            if (!damaged && scan.glyphScanKind != "RESEARCH" && GlyphDisplayPolicy.accepts(candidate.visualOverlap.toFloat())) {
                                 Text("Visual similarity ${GlyphDisplayPolicy.percent(candidate.visualOverlap.toFloat())}",
                                     style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                             }

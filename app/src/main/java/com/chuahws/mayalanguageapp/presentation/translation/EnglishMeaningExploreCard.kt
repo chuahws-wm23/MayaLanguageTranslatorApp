@@ -307,6 +307,7 @@ internal fun EnglishMeaningMatchRow(
     match: GlyphEnglishMatch,
     rank: Int? = null,
     showArtwork: Boolean = true,
+    showSimilarity: Boolean = true,
 ) {
     val ref=match.reference
 
@@ -324,7 +325,7 @@ internal fun EnglishMeaningMatchRow(
                 Text(rank?.let { "REFERENCE  /  %02d".format(it) } ?: "REFERENCE DRAWING",
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary)
-                Text("Visual similarity ${GlyphDisplayPolicy.percent(match.visualOverlap)}",
+                if (showSimilarity) Text("Visual similarity ${GlyphDisplayPolicy.percent(match.visualOverlap)}",
                     style = MaterialTheme.typography.labelMedium)
             }
             if (showArtwork) ReferenceDrawing(ref.graph,"Reference drawing for ${ref.reading}",

@@ -594,6 +594,7 @@ private fun MainShell(
                                 viewModel = translationViewModel,
                                 onSaveEntry = appDataViewModel::saveEntry,
                                 onRecordGlyphScan = appDataViewModel::recordGlyphScan,
+                                onSetGlyphRegionDamage = appDataViewModel::setGlyphRegionDamage,
                                 onToggleGlyphFavorite = appDataViewModel::toggleGlyphFavorite,
                                 savedGlyphIds = state.savedVocabulary
                                     .filter { it.glyphScanRecord }

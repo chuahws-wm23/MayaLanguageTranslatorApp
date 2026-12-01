@@ -102,6 +102,39 @@ test('clearing glyph history leaves favourite copies and legacy translations', a
   assert.equal((await getDocFromServer(favourite)).data().glyphCandidates[0].referenceGraph, '122bv');
 });
 
+test('scan owners can update damage labels and keep a saved copy in sync', async () => {
+  const owner = await client('damage-owner');
+  const outsider = await client('damage-outsider');
+  const uid = (await createUserWithEmailAndPassword(owner.auth, 'damage-owner@example.test', 'GlyphTest123!')).user.uid;
+  const other = (await createUserWithEmailAndPassword(outsider.auth, 'damage-outsider@example.test', 'GlyphTest123!')).user.uid;
+  await setDoc(doc(owner.db, 'users', uid), { userId: uid, role: 'user', accountStatus: 'active' });
+  await setDoc(doc(outsider.db, 'users', other), { userId: other, role: 'user', accountStatus: 'active' });
+
+  const scan = doc(owner.db, 'translations', randomUUID());
+  const favourite = doc(owner.db, 'savedVocabulary', uid + '_glyph_' + scan.id);
+  const record = { userId: uid, glyphScanRecord: true, glyphRegionCount: 2, glyphCandidates: [{ twkmSign: 122 }] };
+  await setDoc(scan, record);
+  await runTransaction(owner.db, async transaction => {
+    assert.equal((await transaction.get(scan)).exists(), true);
+    assert.equal((await transaction.get(favourite)).exists(), false);
+    transaction.update(scan, { glyphDamagedRegions: [2] });
+  });
+  await setDoc(favourite, { ...record, glyphSourceScanId: scan.id, glyphDamagedRegions: [2] });
+  await runTransaction(owner.db, async transaction => {
+    await transaction.get(scan);
+    await transaction.get(favourite);
+    transaction.update(scan, { glyphDamagedRegions: [1] });
+    transaction.update(favourite, { glyphDamagedRegions: [1] });
+  });
+  assert.deepEqual((await getDocFromServer(scan)).data(), { ...record, glyphDamagedRegions: [1] });
+  assert.deepEqual((await getDocFromServer(favourite)).data().glyphDamagedRegions, [1]);
+  await assertFails(updateDoc(scan, { glyphDamagedRegions: [0] }));
+  await assertFails(updateDoc(scan, { glyphDamagedRegions: [1, 1] }));
+  await assertFails(updateDoc(scan, { glyphDamagedRegions: [1], glyphCandidates: [] }));
+  await assertFails(updateDoc(doc(outsider.db, 'translations', scan.id), { glyphDamagedRegions: [] }));
+  await assertFails(getDocFromServer(doc(outsider.db, 'savedVocabulary', favourite.id)));
+});
+
 test('forum activity counts a member’s published discussions across bounded pages', async () => {
   const a = await client('activity-posts');
   const uid = (await createUserWithEmailAndPassword(a.auth, 'activity-posts@example.test', 'GlyphTest123!')).user.uid;

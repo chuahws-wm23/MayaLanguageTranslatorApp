@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphImageViewport
+import com.chuahws.mayalanguageapp.presentation.components.fragmentStatus
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphCrop
 import kotlin.math.roundToInt
 
@@ -48,6 +49,8 @@ internal fun MultiGlyphResultsPanel(
     onOpenDictionary: (() -> Unit)? = null,
     onOpenSign: ((Int, String) -> Unit)? = null,
     onAdjustCrop: (() -> Unit)? = null,
+    damagedRegions: List<Int> = emptyList(),
+    onSetDamage: ((Int, Boolean) -> Unit)? = null,
 ) {
     if (results.isEmpty()) return
     var localSelection by rememberSaveable(bitmap, results) { mutableIntStateOf(0) }
@@ -81,15 +84,18 @@ internal fun MultiGlyphResultsPanel(
                 Image(preview.asImageBitmap(), contentDescription = "Detected glyph region ${item.number}",
                     modifier = Modifier.fillMaxWidth().height(176.dp).padding(12.dp), contentScale = ContentScale.Fit)
             }
+            val damaged = item.number in damagedRegions
+            val setDamage = onSetDamage?.let { change -> { value: Boolean -> change(item.number, value) } }
             if (item.englishMatches.isEmpty()) {
-                Text("No readable glyph found", style = MaterialTheme.typography.titleLarge)
-                Text(item.note.ifBlank {
+                Text(if (damaged) fragmentStatus(false) else "No readable glyph found", style = MaterialTheme.typography.titleLarge)
+                if (!damaged) Text(item.note.ifBlank {
                     "No readable reference comparison is available for this region. Try a clearer photo with separated glyphs."
                 }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                DamageMarkAction(damaged, setDamage)
                 ScanRecoveryActions(onTryAnother, onOpenDictionary, onAdjustCrop)
             } else GlyphReferenceResults(item.englishMatches, onOpenDictionary = onOpenDictionary, onTryAnother = onTryAnother,
                 photo = preview, photoDescription = "Detected glyph region ${item.number}", onOpenSign = onOpenSign,
-                onAdjustCrop = onAdjustCrop)
+                onAdjustCrop = onAdjustCrop, damaged = damaged, onSetDamage = setDamage)
         }
     }
 }

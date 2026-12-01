@@ -88,6 +88,35 @@ class AppDataValidationTest {
         model.clearUser()
     }
 
+    @Test fun damageChangesOnlyTheSelectedRegionAndUpdatesAnExistingFavourite() = runTest {
+        val data = InMemoryUserDataRepository()
+        val model = vm(data)
+        val scan = TranslationRecord(translationId = "panel", userId = "a", glyphScanRecord = true,
+            glyphScanKind = "BLOCKS", glyphRegionCount = 2, glyphImageBase64 = "saved-preview",
+            glyphCandidates = listOf(GlyphScanCandidate(twkmSign = 122, visualOverlap = 1.0,
+                regionIndex = 1, matchedReferenceDrawing = true)))
+        data.recordTranslation(scan)
+        model.loadForUser("a")
+        advanceUntilIdle()
+        model.toggleGlyphFavorite(scan)
+        advanceUntilIdle()
+        var annotated: TranslationRecord? = null
+        model.setGlyphRegionDamage(scan, 2, true) { annotated = it }
+        advanceUntilIdle()
+        assertEquals(scan.copy(glyphDamagedRegions = listOf(2)), annotated)
+        assertEquals(listOf(requireNotNull(annotated)), data.getGlyphHistory("a"))
+        assertEquals(listOf(2), data.getSavedVocabulary("a").single().glyphDamagedRegions)
+
+        model.setGlyphRegionDamage(scan, 1, true) {}
+        advanceUntilIdle()
+        assertEquals(listOf(1, 2), model.uiState.value.history.single().glyphDamagedRegions)
+        model.setGlyphRegionDamage(scan, 2, false) {}
+        advanceUntilIdle()
+        assertEquals(listOf(1), data.getGlyphHistory("a").single().glyphDamagedRegions)
+        assertEquals(listOf(1), data.getSavedVocabulary("a").single().glyphDamagedRegions)
+        model.clearUser()
+    }
+
     @Test fun starredScanSurvivesClearAndReloadWhileUnstarringLeavesHistory() = runTest {
         val records = InMemoryUserDataRepository()
         var blockRefresh = false

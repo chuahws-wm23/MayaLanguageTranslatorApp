@@ -39,6 +39,7 @@ import com.chuahws.mayalanguageapp.domain.model.InputType
 import com.chuahws.mayalanguageapp.domain.model.GlyphScanCapture
 import com.chuahws.mayalanguageapp.domain.model.GlyphScanCandidate
 import com.chuahws.mayalanguageapp.domain.model.GlyphScanRecords
+import com.chuahws.mayalanguageapp.presentation.components.fragmentStatus
 import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphScanPreviewCodec
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphCrop
@@ -54,6 +55,7 @@ internal fun ImageTranslationScreen(
     replay: TranslationReplay? = null,
     onRecordGlyphScan: (GlyphScanCapture, (TranslationRecord?) -> Unit) -> Unit = { _, _ -> },
     onToggleGlyphFavorite: (TranslationRecord) -> Unit = {},
+    onSetGlyphRegionDamage: ((TranslationRecord, Int, Boolean, (TranslationRecord?) -> Unit) -> Unit)? = null,
     savedGlyphIds: Set<String> = emptySet(),
     onOpenHistory: () -> Unit = {},
     onOpenFavourites: () -> Unit = {},
@@ -69,6 +71,7 @@ internal fun ImageTranslationScreen(
     GlyphPhotoScreen(
         onRecordGlyphScan = onRecordGlyphScan,
         onToggleGlyphFavorite = onToggleGlyphFavorite,
+        onSetGlyphRegionDamage = onSetGlyphRegionDamage,
         savedGlyphIds = savedGlyphIds,
         onOpenHistory = onOpenHistory,
         onOpenFavourites = onOpenFavourites,
@@ -86,6 +89,7 @@ internal fun GlyphPhotoScreen(
     onOpenHistory: () -> Unit,
     onOpenFavourites: () -> Unit,
     glyphModel: GlyphRecognitionViewModel = viewModel(key = "glyph-photo-v1"),
+    onSetGlyphRegionDamage: ((TranslationRecord, Int, Boolean, (TranslationRecord?) -> Unit) -> Unit)? = null,
     onOpenDictionary: (() -> Unit)? = null,
     onOpenSign: ((Int, String) -> Unit)? = null,
 ) {
@@ -122,6 +126,20 @@ internal fun GlyphPhotoScreen(
             glyphModel.rescanRegion(crop)
         })
     }
+    var savingDamage by remember(state.resultRevision) { mutableStateOf(false) }
+    val savedScan = state.savedScan
+    val damagedRegions = savedScan?.glyphDamagedRegions.orEmpty()
+    val setDamage: ((Int, Boolean) -> Unit)? = if (onSetGlyphRegionDamage != null && savedScan != null && !savingDamage) {
+        { number, damaged ->
+            savingDamage = true
+            val revision = state.resultRevision
+            onSetGlyphRegionDamage(savedScan, number, damaged) { updated ->
+                savingDamage = false
+                glyphModel.updateHistoryStatus(revision, updated ?: savedScan,
+                    error = if (updated == null) "Couldn’t save the damage label. Try again." else null)
+            }
+        }
+    } else null
     val completed=!state.busy && state.bitmap!=null && state.resultRevision > 0 &&
         ((mode=="single" && state.referenceMatches!=null) || mode=="multiple")
     LaunchedEffect(completed,state.resultRevision) {
@@ -235,17 +253,20 @@ internal fun GlyphPhotoScreen(
                 }
             }
             if (!state.busy && state.message != null && state.referenceMatches == null && state.multiple.isEmpty()) {
+                if (1 in damagedRegions) Text(fragmentStatus(false), style = MaterialTheme.typography.titleMedium)
+                DamageMarkAction(1 in damagedRegions, setDamage?.let { change -> { change(1, it) } })
                 ScanRecoveryActions({ gallery.launch("image/*") }, onOpenDictionary, adjustCrop)
             }
             if(!state.busy && mode=="single")state.referenceMatches?.let { GlyphReferenceResults(it, photoHints = state.referenceHints, onOpenDictionary = onOpenDictionary, onTryAnother = { gallery.launch("image/*") }, photo = state.referenceComparisonImage ?: state.bitmap,
                 photoDescription = if (state.scanBoxes.size == 1) "Boxed glyph area"
                     else if (state.referenceComparisonImage != null) "Glyph area with caption excluded"
-                    else "Uploaded scan image", onOpenSign = onOpenSign, onAdjustCrop = adjustCrop) }
+                    else "Uploaded scan image", onOpenSign = onOpenSign, onAdjustCrop = adjustCrop,
+                damaged = 1 in damagedRegions, onSetDamage = setDamage?.let { change -> { change(1, it) } }) }
             if(!state.busy && mode=="multiple" && state.multiple.isNotEmpty())state.bitmap?.let {
                 MultiGlyphResultsPanel(bitmap=it,results=state.multiple,showOverview=false,
                     selectedIndex=selectedRegion,onRegionSelected={ selectedRegion=it },
                     onTryAnother = { gallery.launch("image/*") }, onOpenDictionary = onOpenDictionary, onOpenSign = onOpenSign,
-                    onAdjustCrop = adjustCrop)
+                    onAdjustCrop = adjustCrop, damagedRegions = damagedRegions, onSetDamage = setDamage)
             }
             state.saveError?.let { Text(it,color=MaterialTheme.colorScheme.error) }
             state.savedScan?.let { record ->
@@ -253,7 +274,7 @@ internal fun GlyphPhotoScreen(
                 Card(Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.secondaryContainer)) {
                     Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("Saved to history",style=MaterialTheme.typography.titleMedium)
-                        TextButton(onClick={onToggleGlyphFavorite(record)}) { Text(if(favorite)"Remove favourite" else "Add to favourites") }
+                        TextButton(onClick={onToggleGlyphFavorite(record)}, enabled = !savingDamage) { Text(if(favorite)"Remove favourite" else "Add to favourites") }
                         TextButton(onClick = onOpenHistory) { Text("View history") }
                         TextButton(onClick = onOpenFavourites) { Text("View favourites") }
                     }

@@ -17,7 +17,7 @@ See the [FYP testing and demo guide](docs/FYP_TEST_AND_DEMO.md) for a walkthroug
 
 ## App features
 
-- **Scanner** for single glyphs and panels, with numbered comparison regions. If a region has no reliable suggestion, adjust the crop and rescan, browse the dictionary, or try another photo.
+- **Scanner** for single glyphs and panels, with numbered comparison regions. If a region has no reliable suggestion, adjust the crop and rescan, browse the dictionary, or try another photo. **Mark as damaged** labels only the selected region and keeps any reference tentative.
 - **Glyph dictionary** with word signs, syllables, alternate drawings, learning notes, and source links.
 - **Research notes, Favourites, and History** for organising findings and revisiting scans.
 - **Reports** for exporting scan evidence or a weekly activity summary as a PDF.
@@ -36,7 +36,7 @@ To rebuild the offline evidence, download the graphs, artefacts, entities, and b
 
 Signed-in members can post questions and comments immediately. Each member can like or unlike a question, and the discussion shows the total. The question form accepts an optional compressed JPEG and previews it before posting. The forum is for Maya glyph discussions. Relevance is not automatically screened.
 
-Use the same project ID as in `app/google-services.json`. Deploy the Firestore rules with the Firebase CLI, or paste `firestore.rules` into **Firestore Database → Rules** and click **Publish**.
+Use the same project ID as in `app/google-services.json`. Deploy the Firestore rules with the Firebase CLI, or paste `firestore.rules` into **Firestore Database → Rules** and click **Publish**. The current rules also let scan owners save or remove a damage label and update their existing Favourite copy.
 
 ```sh
 firebase deploy --only firestore:rules --project PROJECT_ID

@@ -114,7 +114,14 @@ object GlyphScanRecords {
             glyphResultNote = history.glyphResultNote,
             glyphRegions = history.glyphRegions,
             glyphWorkingPreviewBase64 = history.glyphWorkingPreviewBase64,
+            glyphDamagedRegions = history.glyphDamagedRegions,
         )
+    }
+
+    fun setDamage(scan: TranslationRecord, region: Int, damaged: Boolean): List<Int> {
+        require(scan.glyphScanRecord && region in 1..scan.glyphRegionCount.coerceIn(1, 64))
+        val regions = scan.glyphDamagedRegions.toSet()
+        return (if (damaged) regions + region else regions - region).sorted()
     }
 
     fun favoriteId(userId: String, scanId: String): String = "${userId}_glyph_${scanId}"

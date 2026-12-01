@@ -1,6 +1,7 @@
 package com.chuahws.mayalanguageapp.data.repository
 
 import com.chuahws.mayalanguageapp.domain.model.FeedbackItem
+import com.chuahws.mayalanguageapp.domain.model.GlyphScanRecords
 import com.chuahws.mayalanguageapp.domain.model.InputType
 import com.chuahws.mayalanguageapp.domain.model.SavedVocabularyItem
 import com.chuahws.mayalanguageapp.domain.model.TranslationRecord
@@ -55,6 +56,24 @@ class InMemoryUserDataRepository : UserDataRepository {
         item: SavedVocabularyItem,
     ) {
         saved[item.savedId] = item
+    }
+
+    override suspend fun setGlyphRegionDamage(
+        userId: String,
+        scanId: String,
+        region: Int,
+        damaged: Boolean,
+    ): List<Int> {
+        val index = history.indexOfFirst { it.translationId == scanId && it.userId == userId }
+        require(index >= 0)
+        val scan = history[index]
+        val regions = GlyphScanRecords.setDamage(scan, region, damaged)
+        history[index] = scan.copy(glyphDamagedRegions = regions)
+        val favouriteId = GlyphScanRecords.favoriteId(userId, scanId)
+        saved[favouriteId]?.takeIf { it.userId == userId && it.glyphScanRecord && it.glyphSourceScanId == scanId }?.let {
+            saved[favouriteId] = it.copy(glyphDamagedRegions = regions)
+        }
+        return regions
     }
 
     override suspend fun clearGlyphHistory(userId: String) {

@@ -37,6 +37,7 @@ import com.chuahws.mayalanguageapp.integration.glyph.GlyphEnglishMeaningCatalogu
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphScanPreviewCodec
 import com.chuahws.mayalanguageapp.presentation.components.GlyphScanThumbnail
 import com.chuahws.mayalanguageapp.presentation.components.ReferenceDrawing
+import com.chuahws.mayalanguageapp.presentation.components.fragmentStatus
 import com.chuahws.mayalanguageapp.presentation.translation.GlyphBoxPreview
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -336,7 +337,7 @@ private fun ScanPreviewCard(
                 if (includeImages && !expanded) GlyphScanThumbnail(record.glyphImageBase64, side = 60.dp)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Scan $number · ${reportScanDate(record)}", style = MaterialTheme.typography.labelMedium)
-                    Text(scan.outcome.label, style = MaterialTheme.typography.titleMedium)
+                    Text(scan.resultLabel, style = MaterialTheme.typography.titleMedium)
                     best?.let {
                         Text("${it.reading} · ${it.englishGloss}", style = MaterialTheme.typography.bodyMedium, maxLines = 2)
                     }
@@ -377,8 +378,10 @@ private fun ScanPreviewCard(
                     val candidate = region.candidate
                     val reference = candidate?.let { book?.referenceFor(it.twkmSign, it.referenceGraph) }
                     HorizontalDivider()
-                    Text(region.label, style = MaterialTheme.typography.titleSmall)
-                    Text(candidate?.reportText() ?: "No match found in the saved results.",
+                    Text(if (region.damaged) "${region.label} · Damaged glyph" else region.label,
+                        style = MaterialTheme.typography.titleSmall)
+                    Text(candidate?.reportText(damaged = region.damaged) ?:
+                        if (region.damaged) fragmentStatus(false) else "No match found in the saved results.",
                         style = MaterialTheme.typography.bodySmall)
                     if (reference != null) {
                         val label = if (reference.graph == candidate.referenceGraph) "Drawing ID" else "Catalogue example"

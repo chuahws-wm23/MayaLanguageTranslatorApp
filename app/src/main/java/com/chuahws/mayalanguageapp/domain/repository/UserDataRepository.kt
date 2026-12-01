@@ -24,6 +24,13 @@ interface UserDataRepository {
         userId: String,
     )
 
+    suspend fun setGlyphRegionDamage(
+        userId: String,
+        scanId: String,
+        region: Int,
+        damaged: Boolean,
+    ): List<Int>
+
     suspend fun clearGlyphHistory(userId: String)
 
     suspend fun saveVocabulary(item: SavedVocabularyItem)

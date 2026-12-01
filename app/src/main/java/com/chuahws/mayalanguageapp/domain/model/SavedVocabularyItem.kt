@@ -20,4 +20,6 @@ data class SavedVocabularyItem(
     val glyphResultNote: String = "",
     val glyphRegions: List<GlyphScanRegion> = emptyList(),
     val glyphWorkingPreviewBase64: String = "",
+    /** One-based scan regions the user marked as damaged. */
+    val glyphDamagedRegions: List<Int> = emptyList(),
 )

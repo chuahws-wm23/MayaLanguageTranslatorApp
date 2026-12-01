@@ -19,6 +19,7 @@ import com.chuahws.mayalanguageapp.integration.glyph.GlyphEnglishMeaningCatalogu
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphReferenceArtwork
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphScanPreviewCodec
 import com.chuahws.mayalanguageapp.presentation.dictionary.GlyphDrawingEvidence
+import com.chuahws.mayalanguageapp.presentation.components.fragmentStatus
 import java.io.OutputStream
 import java.text.DateFormat
 import java.util.Date
@@ -275,7 +276,10 @@ internal fun writeReport(
                     paragraph(it, 17f, color = ink, gap = 5f, face = italic)
                 }
                 val outcomeColor = if (scan.outcome == ReportOutcome.MATCHED) jade else ochre
-                paragraph(scan.outcome.label, 12f, color = outcomeColor, gap = 8f, face = semibold)
+                if (scan.regions.singleOrNull()?.damaged == true) {
+                    paragraph("Damaged glyph", 11f, color = ochre, gap = 4f, face = semibold)
+                }
+                paragraph(scan.resultLabel, 12f, color = outcomeColor, gap = 8f, face = semibold)
                 if (multiple) paragraph("${scan.matchedCount} of ${scan.regions.size} regions with a reference", 11f,
                     color = muted, gap = 12f)
 
@@ -300,11 +304,13 @@ internal fun writeReport(
                             else -> 42f
                         })
                         if (multiple) {
-                            paragraph(region.label, 16f, heading = true, gap = 4f)
+                            val heading = if (region.damaged) "${region.label} · Damaged glyph" else region.label
+                            paragraph(heading, 16f, heading = true, gap = 4f)
+                            if (region.damaged) paragraph(fragmentStatus(candidate != null), 11f, color = ochre, gap = 6f)
                             paragraph(candidate?.let {
                                 "${it.reading.ifBlank { "Reading unavailable" }} · ${it.englishGloss.ifBlank { "Meaning unavailable" }}"
-                            } ?: "No reference recorded", 14f)
-                            if (candidate?.matchedReferenceDrawing == true) {
+                            } ?: if (region.damaged) "" else "No reference recorded", 14f)
+                            if (!region.damaged && candidate?.matchedReferenceDrawing == true) {
                                 paragraph(ReportOutcome.MATCHED.label, 11f, color = jade, gap = 6f)
                             }
                         }
@@ -312,8 +318,11 @@ internal fun writeReport(
                             val column = (bodyWidth - 16f) / 2
                             if (hasCrop) {
                                 val (x, top, width, height) = crop.pixels(comparisonImage.width, comparisonImage.height)
-                                val label = if (cleaned != null) "Region ${region.number} · cleaned crop"
-                                else "Region ${region.number} · scan crop"
+                                val label = when {
+                                    region.damaged -> "Region ${region.number} · fragment crop"
+                                    cleaned != null -> "Region ${region.number} · cleaned crop"
+                                    else -> "Region ${region.number} · scan crop"
+                                }
                                 drawImagePanel(comparisonImage, label, left, if (candidate == null) bodyWidth else column,
                                     104f, Rect(x, top, x + width, top + height))
                             }
@@ -330,7 +339,7 @@ internal fun writeReport(
                             y += 130f
                         }
                         if (candidate == null) continue
-                        if (!candidate.matchedReferenceDrawing && GlyphDisplayPolicy.accepts(candidate.visualOverlap.toFloat())) {
+                        if (!region.damaged && !candidate.matchedReferenceDrawing && GlyphDisplayPolicy.accepts(candidate.visualOverlap.toFloat())) {
                             paragraph("Visual similarity ${GlyphDisplayPolicy.percent(candidate.visualOverlap.toFloat())}",
                                 11f, color = muted, gap = 5f)
                         }

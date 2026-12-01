@@ -287,6 +287,50 @@ class AppDataViewModel(
         }
     }
 
+    fun setGlyphRegionDamage(
+        record: TranslationRecord,
+        region: Int,
+        damaged: Boolean,
+        onSaved: (TranslationRecord?) -> Unit,
+    ) {
+        val state = _uiState.value
+        val userId = state.userId
+        val favouriteId = GlyphScanRecords.favoriteId(record.userId, record.translationId)
+        if (userId == null || record.userId != userId || !record.glyphScanRecord ||
+            region !in 1..record.glyphRegionCount.coerceIn(1, 64) ||
+            favouriteId in state.updatingFavouriteIds || state.clearingGlyphHistory ||
+            record.translationId in state.deletingHistoryIds
+        ) {
+            onSaved(null)
+            return
+        }
+
+        changeFavourite(favouriteId) { session ->
+            try {
+                val regions = userDataRepository.setGlyphRegionDamage(userId, record.translationId, region, damaged)
+                if (session != sessionVersion) return@changeFavourite
+                _uiState.update { current ->
+                    current.copy(
+                        history = current.history.map { scan ->
+                            if (scan.translationId == record.translationId) scan.copy(glyphDamagedRegions = regions) else scan
+                        },
+                        savedVocabulary = current.savedVocabulary.map { item ->
+                            if (item.savedId == favouriteId && item.glyphScanRecord && item.glyphSourceScanId == record.translationId) {
+                                item.copy(glyphDamagedRegions = regions)
+                            } else item
+                        },
+                    )
+                }
+                onSaved(record.copy(glyphDamagedRegions = regions))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (session == sessionVersion) onSaved(null)
+                throw error
+            }
+        }
+    }
+
     fun toggleGlyphFavorite(record: TranslationRecord) {
         val userId = _uiState.value.userId ?: return
         if (!record.glyphScanRecord || record.userId != userId) return

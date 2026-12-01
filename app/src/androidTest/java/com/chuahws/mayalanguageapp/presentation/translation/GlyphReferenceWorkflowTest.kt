@@ -354,6 +354,43 @@ class GlyphReferenceWorkflowTest {
         return if(union>0f)intersection/union else 0f
     }
 
+    @Test fun markingDamageChangesOnlyTheSelectedRegion() {
+        val photo = Bitmap.createBitmap(160, 80, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        val catalogue = requireNotNull(GlyphEnglishMeaningCatalogue.fromAssetsOrNull(context))
+        val fire = catalogue.references.first { it.graph == "122bv" }
+        val regions = listOf(
+            MultiGlyphItem(1, GlyphDetectedRegion(GlyphCrop(right = .5f), 1, 1), null, null, "",
+                englishMatches = listOf(GlyphEnglishMatch(fire, 1f, identicalNormalizedDrawing = true))),
+            MultiGlyphItem(2, GlyphDetectedRegion(GlyphCrop(left = .5f), 1, 2), null, null, ""),
+        )
+        val damage = mutableStateOf(emptyList<Int>())
+        compose.setContent {
+            MayaTranslateTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    MultiGlyphResultsPanel(photo, regions, showOverview = false, onOpenDictionary = {},
+                        damagedRegions = damage.value, onSetDamage = { number, marked ->
+                            damage.value = if (marked) damage.value + number else damage.value - number
+                        })
+                }
+            }
+        }
+        compose.onNodeWithText("Reference drawing matched").assertExists()
+        compose.onNodeWithContentDescription("Show region 2").performClick()
+        compose.onNodeWithText("Mark as damaged").performScrollTo().performClick()
+        assertEquals(listOf(2), damage.value)
+        compose.onNodeWithText("No reference found for this fragment").assertExists()
+        compose.onNodeWithText("Browse dictionary references").assertExists()
+
+        compose.onNodeWithContentDescription("Show region 1").performScrollTo().performClick()
+        compose.onNodeWithText("Reference drawing matched").assertExists()
+        compose.onNodeWithText("Mark as damaged").performScrollTo().performClick()
+        compose.onNodeWithText("Possible reference for this fragment").assertExists()
+        compose.onNodeWithText("Reference drawing matched").assertDoesNotExist()
+        compose.onNodeWithText("Damaged glyph · Remove label").performScrollTo().performClick()
+        assertEquals(listOf(2), damage.value)
+        compose.onNodeWithText("Reference drawing matched").assertExists()
+    }
+
     @Test fun multiResultsShowDetectedRegionsWithoutManualCropControls() {
         val words=requireNotNull(GlyphEnglishMeaningCatalogue.fromAssetsOrNull(context))
         val sounds=requireNotNull(GlyphVisualCatalogue.fromAssetsOrNull(context))
