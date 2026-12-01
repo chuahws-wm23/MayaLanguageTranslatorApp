@@ -422,10 +422,12 @@ internal class GlyphRecognitionViewModel(
                     }.getOrNull()
                     regions.mapIndexed { index, region ->
                         currentCoroutineContext().ensureActive()
-                        if (request == version) {
-                            mutable.value = mutable.value.copy(
-                                multipleProgress = "Recognising block ${index + 1} of ${regions.size}…",
-                            )
+                        withContext(Dispatchers.Main.immediate) {
+                            if (request == version) {
+                                mutable.value = mutable.value.copy(
+                                    multipleProgress = "Recognising block ${index + 1} of ${regions.size}…",
+                                )
+                            }
                         }
                         val (x, y, w, h) = region.crop.pixels(workingImage.width, workingImage.height)
                         try {
