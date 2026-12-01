@@ -14,7 +14,6 @@ import kotlin.math.min
  */
 internal object GlyphV18Postprocessor {
     const val INPUT_SIDE = 512
-    private const val MAX_BLOCKS = 48
 
     internal data class Box(val crop: GlyphCrop, val detectionScore: Float)
 
@@ -64,7 +63,8 @@ internal object GlyphV18Postprocessor {
         for (box in sorted) {
             if (selected.all { overlap(it.crop, box.crop) <= .45f }) {
                 selected += box
-                if (selected.size == MAX_BLOCKS) break
+                // Stop after proving the accepted boxes exceed the per-scan limit.
+                if (selected.size > MAX_GLYPH_SCAN_REGIONS) break
             }
         }
         return selected

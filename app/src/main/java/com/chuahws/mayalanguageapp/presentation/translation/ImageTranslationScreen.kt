@@ -247,12 +247,17 @@ internal fun GlyphPhotoScreen(
                 val progress = state.multipleProgress ?: if (state.bitmap == null) "Loading photo…" else "Comparing your photo…"
                 Text(progress, style = MaterialTheme.typography.bodyMedium)
             }
-            (permissionMessage ?: state.message)?.let {
+            val panelTooLarge = state.message == GLYPH_PANEL_LIMIT_MESSAGE
+            (if (panelTooLarge) state.message else permissionMessage ?: state.message)?.let {
                 Surface(color=MaterialTheme.colorScheme.errorContainer,shape=MaterialTheme.shapes.large) {
                     Text(it,Modifier.padding(16.dp),color=MaterialTheme.colorScheme.onErrorContainer)
                 }
             }
-            if (!state.busy && state.message != null && state.referenceMatches == null && state.multiple.isEmpty()) {
+            if (panelTooLarge) {
+                Button(onClick = { gallery.launch("image/*") }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Choose another photo")
+                }
+            } else if (!state.busy && state.message != null && state.referenceMatches == null && state.multiple.isEmpty()) {
                 if (1 in damagedRegions) Text(fragmentStatus(false), style = MaterialTheme.typography.titleMedium)
                 DamageMarkAction(1 in damagedRegions, setDamage?.let { change -> { change(1, it) } })
                 ScanRecoveryActions({ gallery.launch("image/*") }, onOpenDictionary, adjustCrop)

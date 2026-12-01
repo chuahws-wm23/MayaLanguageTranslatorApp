@@ -57,10 +57,9 @@ internal object GlyphWhitespaceDetector {
         }
         val root=trim(0,0,width,height) ?: return emptyList()
         val leaves=mutableListOf<Box>()
-        var overflow=false
         fun split(box: Box, depth: Int) {
-            if (overflow) return
-            if (leaves.size >= 48) { overflow=true; return }
+            // Retain one extra region so the scanner can distinguish a large panel from no detection.
+            if (leaves.size > MAX_GLYPH_SCAN_REGIONS) return
             if (depth >= 12) { leaves.add(box); return }
             // Once a region has been separated from its neighbours, do not
             // subdivide a very low-detail fragment into several apparent signs.
@@ -102,7 +101,7 @@ internal object GlyphWhitespaceDetector {
             if(cut==null)leaves.add(box) else { split(cut.first,depth+1); split(cut.second,depth+1) }
         }
         split(root,0)
-        if(overflow || leaves.size !in 2..48)return emptyList()
+        if (leaves.size < 2) return emptyList()
         // Group vertically overlapping drawings into geometric rows. This is NOT
         // an epigraphic reading order (Maya inscriptions may use paired columns).
         val rows=mutableListOf<MutableList<Box>>()

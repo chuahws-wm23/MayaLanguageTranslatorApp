@@ -19,6 +19,21 @@ class GlyphWhitespaceDetectorTest {
             assertEquals(rows,found.maxOf{it.row});assertEquals(cols,found.maxOf{it.column})
         }
     }
+    @Test fun keepsOneExtraRegionWhenTheLayoutExceedsTheScanLimit() {
+        for ((rows, columns) in listOf(6 to 8, 7 to 7, 8 to 8)) {
+            val width = columns * 100
+            val height = rows * 100
+            val gray = IntArray(width * height) { 255 }
+            for (row in 0 until rows) for (column in 0 until columns) {
+                for (y in row * 100 + 30 until row * 100 + 60) {
+                    for (x in column * 100 + 30 until column * 100 + 60) gray[y * width + x] = 0
+                }
+            }
+            assertEquals(minOf(rows * columns, MAX_GLYPH_SCAN_REGIONS + 1),
+                GlyphWhitespaceDetector.detect(gray, width, height).size)
+        }
+    }
+
     @Test fun lightStrokesOnNearBlackHaveTheSameLayoutAsDarkStrokesOnWhite() {
         for ((rows, columns) in listOf(2 to 2, 1 to 3, 3 to 1)) {
             val (gray, width, height) = panel(rows, columns)

@@ -7,6 +7,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
+internal const val MAX_GLYPH_SCAN_REGIONS = 48
+
 /** An automatically separated glyph BLOCK, not necessarily one phonetic sign. */
 data class GlyphDetectedRegion(
     val crop: GlyphCrop,
@@ -27,9 +29,14 @@ data class GlyphDetectedRegion(
  */
 object GlyphMultiDetector {
     private const val MAX_SIDE = 960
-    private const val MAX_CELLS = 48
 
-    fun detect(image: Bitmap): List<GlyphDetectedRegion> {
+    fun detect(image: Bitmap): List<GlyphDetectedRegion> =
+        detect(image, keepOverflow = false)
+
+    internal fun detectForScan(image: Bitmap): List<GlyphDetectedRegion> =
+        detect(image, keepOverflow = true)
+
+    private fun detect(image: Bitmap, keepOverflow: Boolean): List<GlyphDetectedRegion> {
         require(image.width > 0 && image.height > 0)
         val scale = min(1f, MAX_SIDE.toFloat() / max(image.width, image.height))
         val bitmap = if (scale < 1f) Bitmap.createScaledBitmap(
@@ -52,7 +59,7 @@ object GlyphMultiDetector {
                 val alpha = Color.alpha(c)
                 gray[i] = (luma * alpha + 255 * (255 - alpha) + 127) / 255
             }
-            return detectFromGrayscale(gray, width, height)
+            return detectFromGrayscale(gray, width, height, keepOverflow)
         } finally {
             if (bitmap !== image) bitmap.recycle()
         }
@@ -63,6 +70,14 @@ object GlyphMultiDetector {
         gray: IntArray,
         width: Int,
         height: Int,
+    ): List<GlyphDetectedRegion> =
+        detectFromGrayscale(gray, width, height, keepOverflow = false)
+
+    internal fun detectFromGrayscale(
+        gray: IntArray,
+        width: Int,
+        height: Int,
+        keepOverflow: Boolean,
     ): List<GlyphDetectedRegion> {
         require(width > 0 && height > 0 && gray.size == width * height)
         if (width < 100 || height < 100) return emptyList()
@@ -82,9 +97,7 @@ object GlyphMultiDetector {
 
         val x = findRegularSeams(columns) ?: return emptyList()
         val y = findRegularSeams(rows) ?: return emptyList()
-        if (x.cells < 2 || y.cells < 2 || x.cells * y.cells !in 4..MAX_CELLS) {
-            return emptyList()
-        }
+        if (!keepOverflow && x.cells * y.cells > MAX_GLYPH_SCAN_REGIONS) return emptyList()
         // Require at least one dimension to have multiple repeated seams.
         if (x.cells < 3 && y.cells < 3) return emptyList()
 
@@ -116,6 +129,7 @@ object GlyphMultiDetector {
                     row = row + 1,
                     column = column + 1,
                 )
+                if (result.size > MAX_GLYPH_SCAN_REGIONS) return result
             }
         }
         return result

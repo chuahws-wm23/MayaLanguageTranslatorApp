@@ -21,6 +21,7 @@ import com.chuahws.mayalanguageapp.integration.glyph.GlyphPanelGrid
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphPanelGuard
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphImageLoader
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphMultiDetector
+import com.chuahws.mayalanguageapp.integration.glyph.MAX_GLYPH_SCAN_REGIONS
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphV18Detector
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphV11SegDetector
 import com.chuahws.mayalanguageapp.integration.glyph.GlyphVisualCatalogue
@@ -55,6 +56,9 @@ internal enum class GlyphModelMode {
     RESEARCH_V4,
     RESEARCH_25,
 }
+
+internal const val GLYPH_PANEL_LIMIT_MESSAGE =
+    "This photo has more than $MAX_GLYPH_SCAN_REGIONS detected glyph regions. Choose a photo with $MAX_GLYPH_SCAN_REGIONS or fewer, or split the panel into smaller photos."
 
 /** One AUTOMATICALLY detected block. A block may contain more than one sign. */
 internal data class MultiGlyphItem(
@@ -359,7 +363,7 @@ internal class GlyphRecognitionViewModel(
                                 trainedPanel.isNotEmpty() -> trainedPanel
                                 whitespace.isNotEmpty() -> whitespace
                                 allowSingleFallback -> emptyList()
-                                else -> GlyphMultiDetector.detect(selected)
+                                else -> GlyphMultiDetector.detectForScan(selected)
                             }
                             val note = when {
                                 trainedPanel.isNotEmpty() ->
@@ -389,6 +393,12 @@ internal class GlyphRecognitionViewModel(
                     }
                 }
                 if (request != version) return@launch
+                if (regions.size > MAX_GLYPH_SCAN_REGIONS) {
+                    mutable.value = mutable.value.copy(
+                        busy = false, multipleProgress = null, message = GLYPH_PANEL_LIMIT_MESSAGE,
+                    )
+                    return@launch
+                }
                 if (regions.isEmpty()) {
                     if (allowSingleFallback && tryIsolatedPicture(workingImage, request, workingPreview)) return@launch
                     mutable.value = mutable.value.copy(

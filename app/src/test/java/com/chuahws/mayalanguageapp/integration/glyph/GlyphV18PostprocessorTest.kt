@@ -33,6 +33,21 @@ class GlyphV18PostprocessorTest {
         assertEquals(.9f,found.first().detectionScore,.0001f)
     }
 
+    @Test fun keepsOneExtraBoxAfterSuppressingDuplicates() {
+        val rawBoxes = raw(64 * 2)
+        for (i in rawBoxes[0].indices) {
+            val cell = i / 2
+            rawBoxes[0][i] = 32f + (cell % 8) * 64f
+            rawBoxes[1][i] = 32f + (cell / 8) * 64f
+            rawBoxes[2][i] = 40f
+            rawBoxes[3][i] = 40f
+            rawBoxes[4][i] = if (i % 2 == 0) .9f else .8f
+        }
+        val found = GlyphV18Postprocessor.decode(rawBoxes, 512, 512, 1f, 0f, 0f)
+        assertEquals(MAX_GLYPH_SCAN_REGIONS + 1, found.size)
+        assertTrue(found.all { it.detectionScore == .9f })
+    }
+
     @Test fun noDetectionsWhenBelowThreshold() {
         val p=raw(1)
         p[0][0]=256f;p[1][0]=256f;p[2][0]=80f;p[3][0]=80f;p[4][0]=.19f

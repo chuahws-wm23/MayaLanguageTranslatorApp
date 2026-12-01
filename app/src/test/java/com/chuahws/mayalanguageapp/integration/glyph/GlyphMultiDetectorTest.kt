@@ -24,6 +24,17 @@ class GlyphMultiDetectorTest {
         assertTrue(found[0].crop.bottom < found[4].crop.top)
     }
 
+    @Test fun oversizedRegularGridCanBeReportedByTheScanner() {
+        val size = 700
+        val gray = IntArray(size * size) { index ->
+            fun isSeam(position: Int) = position in 95..604 && (position + 5) % 100 < 10
+            if (isSeam(index % size) || isSeam(index / size)) 28 else 212
+        }
+        assertTrue(GlyphMultiDetector.detectFromGrayscale(gray, size, size).isEmpty())
+        assertEquals(MAX_GLYPH_SCAN_REGIONS + 1,
+            GlyphMultiDetector.detectFromGrayscale(gray, size, size, keepOverflow = true).size)
+    }
+
     @Test fun singleSolidGlyphCannotPretendToBeMultipleBlocks() {
         val width = 480
         val height = 480

@@ -828,6 +828,52 @@ class GlyphReferenceWorkflowTest {
         }
     }
 
+    @Test fun scanPictureRejectsOversizedPanelsAndStillAcceptsExactly48Regions() {
+        val folder = File(context.cacheDir, "images").apply { mkdirs() }
+        val file = File.createTempFile("glyph-panel-limit-", ".png", folder)
+        val photo = Bitmap.createBitmap(320, 320, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.WHITE) }
+        val regionCount = java.util.concurrent.atomic.AtomicInteger(MAX_GLYPH_SCAN_REGIONS + 1)
+        val recorded = java.util.concurrent.atomic.AtomicInteger()
+        val model = GlyphRecognitionViewModel(context.applicationContext as Application) {
+            // Small crops exercise the panel boundary without running the matcher 48 times.
+            List(regionCount.get()) { index ->
+                val left = (index % 7) * .12f
+                val top = (index / 7) * .12f
+                GlyphDetectedRegion(GlyphCrop(left, top, left + .02f, top + .02f), index / 7 + 1, index % 7 + 1)
+            }
+        }
+        try {
+            file.outputStream().use { photo.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            compose.setContent {
+                MayaTranslateTheme {
+                    GlyphPhotoScreen(onRecordGlyphScan = { capture, _ -> recorded.set(capture.regionCount) },
+                        onToggleGlyphFavorite = {}, savedGlyphIds = emptySet(), onOpenHistory = {},
+                        onOpenFavourites = {}, glyphModel = model)
+                }
+            }
+            compose.runOnIdle { model.load(uri) }
+            compose.waitUntil(30_000) { model.state.value.bitmap != null && !model.state.value.busy }
+            compose.onNodeWithText("Scan picture").performScrollTo().performClick()
+            compose.waitUntil(30_000) { model.state.value.message == GLYPH_PANEL_LIMIT_MESSAGE }
+            compose.onNodeWithText(GLYPH_PANEL_LIMIT_MESSAGE).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Choose another photo").performScrollTo().assertIsDisplayed()
+            assertTrue(model.state.value.scanBoxes.isEmpty())
+            assertEquals(0, model.state.value.resultRevision)
+            assertEquals(0, recorded.get())
+
+            regionCount.set(MAX_GLYPH_SCAN_REGIONS)
+            compose.onNodeWithText("Scan picture").performScrollTo().performClick()
+            compose.waitUntil(90_000) { recorded.get() == MAX_GLYPH_SCAN_REGIONS }
+            assertEquals(MAX_GLYPH_SCAN_REGIONS, model.state.value.multiple.size)
+            compose.onNodeWithText(GLYPH_PANEL_LIMIT_MESSAGE).assertDoesNotExist()
+        } finally {
+            compose.runOnIdle { model.clear() }
+            photo.recycle()
+            file.delete()
+        }
+    }
+
     @Test fun scanPictureChecksTheWholeLayoutWhenTheDetectorReturnsOneBox() {
         val words = requireNotNull(GlyphEnglishMeaningCatalogue.fromAssetsOrNull(context))
         val drawing = words.references.first { it.graph == "44bb" }
